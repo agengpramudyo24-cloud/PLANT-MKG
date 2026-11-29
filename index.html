@@ -1044,7 +1044,7 @@ window.inputPage=function(){
   if(!window.PMS_EDITOR){$('#view').innerHTML='<div class="card" style="padding:18px">Halaman ini hanya untuk Admin Plant dan Planner.</div>';return Promise.resolve()}
   $('#view').innerHTML='<div class="card" style="padding:18px;color:var(--mut)">Memuat form…</div>';
   return Promise.all([
-    R('GET','units?select=unit_id,model,group_name,meter_type,hours_per_day,meter_per_day,service_interval,service_visible,status,track_hm&order=sort_order.asc').catch(function(){return R('GET','units?select=unit_id,model,group_name,meter_type,hours_per_day,meter_per_day,service_interval,service_visible,status&order=sort_order.asc')}),
+    R('GET','units?select=unit_id,model,group_name,meter_type,hours_per_day,meter_per_day,service_interval,service_visible,status,track_hm,service_pattern&order=sort_order.asc').catch(function(){return R('GET','units?select=unit_id,model,group_name,meter_type,hours_per_day,meter_per_day,service_interval,service_visible,status,service_pattern&order=sort_order.asc')}),
     R('GET','mechanics?select=mechanic,active&order=sort_order.asc').catch(function(){return[]}),
     R('GET','ref_code?select=category,code,description&category=in.(DELAY,DOWNTIME)&order=code.asc'),
     R('GET','ref_component?select=component&order=component.asc'),
@@ -1104,8 +1104,9 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     return new Promise(function(res){
       var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;background:rgba(15,25,45,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
       ov.innerHTML='<div class="card" id="ed_box" style="max-width:560px;width:100%;max-height:92vh;overflow:auto;border:2px solid #7d8aa3;padding:18px"><div class="ct">'+esc(title)+'</div><div class="fg" style="grid-template-columns:1fr 1fr">'+fields.map(function(f,k){var v=row[f[0]];v=v==null?'':String(v);if(f[2]==='m')v=v.slice(0,5);
+        if(f[2]==='s')return'<label class="w3">'+esc(f[1])+'<select data-f="'+f[0]+'">'+f[3].map(function(o){return'<option value="'+esc(o.v)+'"'+(String(o.v)===v?' selected':'')+'>'+esc(o.l)+'</option>'}).join('')+'</select></label>';
         return'<label'+(f[2]==='t'?' class="w3"':'')+'>'+esc(f[1])+'<input data-f="'+f[0]+'" type="'+(f[2]==='d'?'date':'text')+'"'+(f[2]==='m'?' list="dl_t" placeholder="HH:MM" inputmode="numeric"':'')+' value="'+esc(v)+'" autocomplete="off"'+(f[2]==='n'?' inputmode="decimal"':'')+'></label>'}).join('')+'</div><div class="fm er" id="ed_m"></div><div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="ed_c">Batal</button><button class="btn pri" id="ed_s">Simpan perubahan</button></div></div>';
-      document.body.appendChild(ov);var ins=[].slice.call(ov.querySelectorAll('input[data-f]'));ins[0].focus();
+      document.body.appendChild(ov);var ins=[].slice.call(ov.querySelectorAll('input[data-f],select[data-f]'));ins[0].focus();
       function close(v){document.removeEventListener('keydown',esc_,true);ov.remove();res(v)}
       function esc_(e){if(e.key==='Escape'){e.stopPropagation();close(null)}}document.addEventListener('keydown',esc_,true);
       function save(){var b={};for(var k=0;k<fields.length;k++){var f=fields[k],v=ins[k].value.trim();
@@ -1308,23 +1309,47 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     function carryOne(e,target){var days=[],d=addD(e.last_report_date,1);while(d<=target){days.push(d);d=addD(d,1)}
       if(!days.length)return Promise.resolve(0);if(days.length>45)return Promise.reject(new Error(e.unit_id+': '+days.length+' hari terlewat – terlalu lama, gunakan Tandai RFU saja'));
       return R('POST','breakdown_report',days.map(function(dd){return baseRow(e,dd,'BD','17:00:00')})).then(function(res){
-        return R('GET','breakdown_delay?select=delay_code,hours&bd_id=eq.'+e.last_bd_id).then(function(dl){if(!dl.length)return days.length;var ins=[];res.forEach(function(r){dl.forEach(function(x){ins.push({bd_id:r.bd_id,delay_code:x.delay_code,hours:x.hours})})});return R('POST','breakdown_delay',ins).then(function(){return days.length})})})}
+        return R('GET','breakdown_delay?select=delay_code,hours&bd_id=eq.'+e.last_bd_id).then(function(dl){if(!dl.length)return days.length;var dom=dl.reduce(function(m,x){return +x.hours>+m.hours?x:m},dl[0]);var ins=res.map(function(r){return{bd_id:r.bd_id,delay_code:dom.delay_code,hours:10}});return R('POST','breakdown_delay',ins).then(function(){return days.length})})})}
     function closeOne(e,rfuDate,rfuTime,act){
       if(rfuDate<e.bd_date)return Promise.reject(new Error(e.unit_id+': tanggal RFU lebih awal dari tanggal BD'));
-      if(rfuDate<e.last_report_date)return Promise.reject(new Error(e.unit_id+': tanggal RFU lebih awal dari laporan terakhir ('+e.last_report_date+')'));
+      if(rfuDate<e.last_report_date){/* RFU mundur: unit sebenarnya sudah siap lebih awal, laporan sesudah tanggal RFU dihapus */
+        var key='unit_id=eq.'+encodeURIComponent(e.unit_id)+'&bd_date=eq.'+e.bd_date+'&downtime_code='+(e.downtime_code==null||e.downtime_code===''?'is.null':'eq.'+encodeURIComponent(e.downtime_code));
+        return RW('DELETE','breakdown_report?'+key+'&report_date=gt.'+rfuDate).then(function(){
+          return R('GET','breakdown_report?select=bd_id,report_date,shift,bd_time,finish_time,location,problem,action_progress,mol_no,component_1&'+key+'&order=report_date.desc,bd_id.desc&limit=1')}).then(function(r){
+          if(!r.length)throw new Error(e.unit_id+': tidak ada laporan pada/sebelum tanggal RFU');
+          var e2={};for(var k in e)e2[k]=e[k];e2.last_bd_id=r[0].bd_id;e2.last_report_date=r[0].report_date;e2.finish_time=r[0].finish_time;e2.bd_time=r[0].bd_time;e2.shift=r[0].shift;e2.location=r[0].location;e2.problem=r[0].problem;e2.action_progress=r[0].action_progress;e2.mol_no=r[0].mol_no;e2.component_1=r[0].component_1;
+          return closeOne(e2,rfuDate,rfuTime,act)})}
       if(rfuDate===e.last_report_date){var bt=(e.bd_time||'07:00:00').slice(0,8);if(rfuTime<bt)return Promise.reject(new Error(e.unit_id+': jam RFU lebih awal dari jam BD ('+bt.slice(0,5)+')'));
         return RW('PATCH','breakdown_report?bd_id=eq.'+e.last_bd_id,{job_status:'RFU',finish_time:rfuTime,action_progress:act==null?e.action_progress:act})}
-      return carryOne(e,addD(rfuDate,-1)).then(function(){return R('POST','breakdown_report',[baseRow(e,rfuDate,'RFU',rfuTime,act)])})}
+      return carryOne(e,addD(rfuDate,-1)).then(function(){return R('POST','breakdown_report',[baseRow(e,rfuDate,'RFU',rfuTime,act)])}).then(function(res){
+        var hh=(tmin(rfuTime)-tmin('07:00'));if(!(hh>0))return res;
+        return R('GET','breakdown_delay?select=delay_code,hours&bd_id=eq.'+e.last_bd_id).then(function(dl){if(!dl.length)return res;var dom=dl.reduce(function(m,x){return +x.hours>+m.hours?x:m},dl[0]);return R('POST','breakdown_delay',[{bd_id:res[0].bd_id,delay_code:dom.delay_code,hours:Math.round(hh/6)/10}])}).then(function(){return res})})}
+    function tmin(t){t=String(t||'').slice(0,5);var a=t.split(':');return (+a[0])*60+(+a[1]||0)}
+    /* ubah status/delay (mis. Waiting Part -> Repair in Progress) mulai tanggal tertentu; jam delay dihitung otomatis dari jam BD-selesai tiap hari */
+    function setStatus(e,code,from,sw){
+      if(from<e.bd_date)return Promise.reject(new Error(e.unit_id+': tanggal mulai lebih awal dari tanggal BD'));
+      var key='unit_id=eq.'+encodeURIComponent(e.unit_id)+'&bd_date=eq.'+e.bd_date+'&downtime_code='+(e.downtime_code==null||e.downtime_code===''?'is.null':'eq.'+encodeURIComponent(e.downtime_code));
+      var pre=from>e.last_report_date?carryOne(e,from):Promise.resolve(0);
+      return pre.then(function(){return R('GET','breakdown_report?select=bd_id,report_date,bd_time,finish_time&'+key+'&report_date=gte.'+from+'&order=report_date.asc,bd_id.asc')}).then(function(rows){
+        if(!rows.length)throw new Error(e.unit_id+': tidak ada laporan pada/setelah '+from);
+        var ids=rows.map(function(r){return r.bd_id});
+        return R('GET','breakdown_delay?select=bd_id,delay_code,hours&bd_id=in.('+ids.join(',')+')').then(function(old){
+          var ins=[];rows.forEach(function(r){var bt=tmin(r.bd_time||'07:00'),ft=r.finish_time?tmin(r.finish_time):tmin('17:00'),H=Math.max(0,(ft-bt)/60);if(!H)return;
+            var od=old.filter(function(x){return x.bd_id===r.bd_id});var odom=od.length?od.reduce(function(m,x){return +x.hours>+m.hours?x:m},od[0]).delay_code:null;
+            if(r.report_date===from&&sw&&odom&&odom!==code){var a=Math.min(H,Math.max(0,(tmin(sw)-bt)/60));if(a>0)ins.push({bd_id:r.bd_id,delay_code:odom,hours:Math.round(a*10)/10});if(H-a>0)ins.push({bd_id:r.bd_id,delay_code:code,hours:Math.round((H-a)*10)/10})}
+            else ins.push({bd_id:r.bd_id,delay_code:code,hours:Math.round(H*10)/10})});
+          return R('DELETE','breakdown_delay?bd_id=in.('+ids.join(',')+')').then(function(){return ins.length?R('POST','breakdown_delay',ins):[]}).then(function(){return rows.length})})})}
     var lastO=null;
     function openList(){
       var h=$('#rc2o');h.innerHTML='<div class="ct" style="margin-top:14px">Breakdown masih terbuka</div><div class="note" style="margin:0">Memuat…</div>';
       R('GET','v_bd_open?select=*&order=bd_date.asc').then(function(rows){
+        if(!rows.length)return rows;return R('GET','breakdown_delay?select=bd_id,delay_code,hours&bd_id=in.('+rows.map(function(r){return r.last_bd_id}).join(',')+')').then(function(dd){rows.forEach(function(r){var m=null;dd.forEach(function(x){if(x.bd_id===r.last_bd_id&&(!m||+x.hours>+m.hours))m=x});r.st=m?m.delay_code:''});return rows},function(){return rows})}).then(function(rows){
         var E=rows;
         h.innerHTML='<div class="ct" style="margin-top:14px">Breakdown masih terbuka <span class="note" style="font-weight:400">('+E.length+' kejadian)</span></div>'+
          '<div class="bar" style="margin:0 0 8px;gap:8px;flex-wrap:wrap"><select id="o_age"><option value="0">Semua umur</option><option value="3">Lebih dari 3 hari</option><option value="7">Lebih dari 7 hari</option><option value="30">Lebih dari 30 hari</option></select>'+
-         '<button class="btn" id="o_cont">Lanjutkan yang terpilih ke hari ini</button><button class="btn" id="o_close">Tutup (RFU) yang terpilih…</button><button class="btn" id="o_mark">Tandai RFU sesuai laporan terakhir</button><button class="btn" id="o_del" style="color:#b3261e">Hapus / batalkan WO yang terpilih</button><span class="note" id="o_m" style="margin:0"></span></div>'+
-         '<div class="scroll" style="max-height:48vh"><table class="rt" id="o_tb"><tr><th><input type="checkbox" id="o_all"></th><th>Unit</th><th>Tgl BD</th><th>Umur (hari)</th><th>Tipe</th><th>Komponen</th><th>Problem</th><th>Laporan terakhir</th><th>Aksi</th></tr>'+
-         (E.map(function(e,k){return'<tr data-k="'+k+'" data-age="'+e.umur_hari+'"><td><input type="checkbox" data-c="'+k+'"></td><td><b>'+esc(e.unit_id)+'</b></td><td>'+D8(e.bd_date)+'</td><td class="n">'+e.umur_hari+'</td><td>'+esc(e.downtime_code)+'</td><td>'+esc(e.component_1||'')+'</td><td>'+esc((e.problem||'').slice(0,50))+'</td><td>'+D8(e.last_report_date)+'</td><td><button class="btn sm" data-a="close" data-k="'+k+'">Tutup</button> <button class="btn sm" data-a="cont" data-k="'+k+'">Lanjutkan</button> <button class="btn sm" data-a="del" data-k="'+k+'" style="color:#b3261e">Hapus</button></td></tr>'}).join('')||'<tr><td colspan="9" style="color:var(--mut)">Tidak ada breakdown terbuka.</td></tr>')+'</table></div>';
+         '<button class="btn" id="o_cont">Lanjutkan yang terpilih ke hari ini</button><button class="btn" id="o_close" title="Tanggal RFU boleh mundur ke hari sebelumnya bila unit ternyata sudah siap lebih awal">Tutup (RFU) yang terpilih…</button><button class="btn" id="o_st" title="Ubah status delay, mis. dari Waiting Part menjadi Repair in Progress setelah part datang">Ubah status / delay yang terpilih…</button><button class="btn" id="o_mark">Tandai RFU sesuai laporan terakhir</button><button class="btn" id="o_del" style="color:#b3261e">Hapus / batalkan WO yang terpilih</button><span class="note" id="o_m" style="margin:0"></span></div>'+
+         '<div class="scroll" style="max-height:48vh"><table class="rt" id="o_tb"><tr><th><input type="checkbox" id="o_all"></th><th>Unit</th><th>Tgl BD</th><th>Umur (hari)</th><th>Tipe</th><th>Komponen</th><th>Problem</th><th>Status delay</th><th>Laporan terakhir</th><th>Aksi</th></tr>'+
+         (E.map(function(e,k){return'<tr data-k="'+k+'" data-age="'+e.umur_hari+'"><td><input type="checkbox" data-c="'+k+'"></td><td><b>'+esc(e.unit_id)+'</b></td><td>'+D8(e.bd_date)+'</td><td class="n">'+e.umur_hari+'</td><td>'+esc(e.downtime_code)+'</td><td>'+esc(e.component_1||'')+'</td><td>'+esc((e.problem||'').slice(0,50))+'</td><td>'+esc(e.st?((dl.filter(function(x){return x.v===e.st})[0]||{l:e.st}).l):'\u2013')+'</td><td>'+D8(e.last_report_date)+'</td><td><button class="btn sm" data-a="st" data-k="'+k+'">Status</button> <button class="btn sm" data-a="close" data-k="'+k+'">Tutup</button> <button class="btn sm" data-a="cont" data-k="'+k+'">Lanjutkan</button> <button class="btn sm" data-a="del" data-k="'+k+'" style="color:#b3261e">Hapus</button></td></tr>'}).join('')||'<tr><td colspan="10" style="color:var(--mut)">Tidak ada breakdown terbuka.</td></tr>')+'</table></div>';
         var msgO=function(t,ok){var m=$('#o_m');m.className='note '+(ok?'ok':'er');m.textContent=t;lastO={t:t,ok:ok}};if(lastO)msgO(lastO.t,lastO.ok),lastO=null;
         var sel=function(){return [].slice.call(h.querySelectorAll('input[data-c]:checked')).map(function(c){return E[+c.dataset.c]})};
         var busy=false,done=function(t){busy=false;lastO={t:t,ok:true};openList();rl2()},fail=function(er){busy=false;lastO={t:'Gagal: '+er.message,ok:false};openList();rl2()};
@@ -1333,9 +1358,18 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
         $('#o_all').onchange=function(){var on=this.checked;h.querySelectorAll('#o_tb tr[data-k]').forEach(function(r){if(r.style.display!=='none')r.querySelector('input[data-c]').checked=on})};
         function doCont(list){if(busy||!list.length){if(!list.length)msgO('Pilih breakdown dulu.',false);return}var tg=today;if(!confirm('Buat laporan harian sampai '+D8(tg)+' untuk '+list.length+' breakdown (jam 07:00–17:00, status BD)?'))return;busy=true;msgO('Memproses…',true);seq(list,function(e){return carryOne(e,tg)}).then(function(r){done('Selesai ✓ '+r.reduce(function(a,b){return a+b},0)+' laporan harian dibuat')},fail)}
         function doClose(list){if(busy||!list.length){if(!list.length)msgO('Pilih breakdown dulu.',false);return}
-          editDlg('Tutup (RFU) '+list.length+' breakdown',[['rfu_date','Tanggal RFU','d'],['rfu_time','Jam unit RFU','m'],['action','Tindakan / keterangan penutupan (opsional)','t']],{rfu_date:today,rfu_time:'',action:''}).then(function(b){if(!b)return;if(!b.rfu_time){alert('Isi jam unit RFU');return}busy=true;msgO('Memproses…',true);seq(list,function(e){return closeOne(e,b.rfu_date,b.rfu_time,b.action)}).then(function(){done('Selesai ✓ '+list.length+' breakdown ditutup (RFU)')},fail)})}
+          editDlg('Tutup (RFU) '+list.length+' breakdown',[['rfu_date','Tanggal RFU','d'],['rfu_time','Jam unit RFU','m'],['action','Tindakan / keterangan penutupan (opsional)','t']],{rfu_date:today,rfu_time:'17:00',action:''}).then(function(b){if(!b)return;if(!b.rfu_time){alert('Isi jam unit RFU');return}
+            if(b.rfu_date>today){alert('Tanggal RFU tidak boleh lebih dari hari ini.');return}
+            var back=list.filter(function(e){return b.rfu_date<e.last_report_date});
+            if(back.length&&!confirm('RFU MUNDUR ke '+D8(b.rfu_date)+' untuk '+back.length+' breakdown ('+back.map(function(e){return e.unit_id+' (laporan terakhir '+D8(e.last_report_date)+')'}).join(', ')+').\n\nLaporan harian SETELAH tanggal RFU ikut DIHAPUS (termasuk mekanik & delay-nya), dan downtime hari-hari itu tidak dihitung lagi di Pareto/PA/MA.\nLanjutkan?'))return;
+            busy=true;msgO('Memproses…',true);seq(list,function(e){return closeOne(e,b.rfu_date,b.rfu_time,b.action)}).then(function(){done('Selesai ✓ '+list.length+' breakdown ditutup (RFU)')},fail)})}
         function doMark(list){if(busy||!list.length){if(!list.length)msgO('Pilih breakdown dulu.',false);return}if(!confirm('Tandai RFU '+list.length+' breakdown sesuai laporan terakhirnya (tanpa menambah downtime baru)? Cocok untuk BD lama yang sebenarnya sudah selesai.'))return;busy=true;msgO('Memproses…',true);
           seq(list,function(e){return RW('PATCH','breakdown_report?bd_id=eq.'+e.last_bd_id,{job_status:'RFU',finish_time:e.finish_time||'17:00:00'})}).then(function(){done('Selesai ✓ '+list.length+' breakdown ditandai RFU')},fail)}
+        function doSt(list){if(busy||!list.length){if(!list.length)msgO('Pilih breakdown dulu.',false);return}
+          editDlg('Ubah status / delay '+list.length+' breakdown',[['dcode','Status delay baru','s',dl.map(function(o){return{v:o.v,l:o.l}})],['from','Berlaku mulai tanggal','d'],['sw','Mulai jam (kosong = sehari penuh, mis. part datang 10:00)','m']],{dcode:'D0',from:today,sw:''}).then(function(b){if(!b)return;
+            if(b.from>today){alert('Tanggal tidak boleh lebih dari hari ini.');return}
+            busy=true;msgO('Memproses…',true);seq(list,function(e){return setStatus(e,b.dcode,b.from,b.sw?b.sw.slice(0,5):'')}).then(function(){window.PMS_BUST&&window.PMS_BUST();done('Selesai ✓ status '+list.length+' breakdown diubah, jam delay dihitung ulang')},fail)})}
+        $('#o_st').onclick=function(){doSt(sel())};
         function evQ(e){return 'breakdown_report?unit_id=eq.'+encodeURIComponent(e.unit_id)+'&bd_date=eq.'+e.bd_date+'&downtime_code='+(e.downtime_code==null||e.downtime_code===''?'is.null':'eq.'+encodeURIComponent(e.downtime_code))}
         function doDel(list){if(busy||!list.length){if(!list.length)msgO('Pilih breakdown dulu.',false);return}
           var nm=list.length===1?list[0].unit_id+' (BD '+D8(list[0].bd_date)+', '+(list[0].problem||'').slice(0,40)+')':list.length+' kejadian breakdown';
@@ -1343,7 +1377,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
           busy=true;msgO('Menghapus…',true);seq(list,function(e){return RW('DELETE',evQ(e))}).then(function(r){window.PMS_BUST&&window.PMS_BUST();done('Selesai ✓ '+list.length+' kejadian dihapus ('+r.reduce(function(a,b){return a+(b&&b.length||0)},0)+' laporan)')},fail)}
         $('#o_del').onclick=function(){doDel(sel())};
         $('#o_cont').onclick=function(){doCont(sel())};$('#o_close').onclick=function(){doClose(sel())};$('#o_mark').onclick=function(){doMark(sel())};
-        h.querySelector('#o_tb').onclick=function(ev){var b=ev.target.closest('button[data-a]');if(!b)return;var e=E[+b.dataset.k];if(b.dataset.a==='close')doClose([e]);else if(b.dataset.a==='del')doDel([e]);else doCont([e])};
+        h.querySelector('#o_tb').onclick=function(ev){var b=ev.target.closest('button[data-a]');if(!b)return;var e=E[+b.dataset.k];if(b.dataset.a==='close')doClose([e]);else if(b.dataset.a==='st')doSt([e]);else if(b.dataset.a==='del')doDel([e]);else doCont([e])};
       },function(er){h.innerHTML='<div class="fm er">'+esc(er.message)+(/v_bd_open/.test(er.message)?' – jalankan pms_forms.sql terbaru di Supabase.':'')+'</div>'})}
     function rl2(){recent($('#rc2'),'Breakdown terakhir','breakdown_report?select=bd_id,report_date,unit_id,job_status,downtime_code,problem&order=bd_id.desc&limit=8',[['ID','bd_id'],['Tgl lapor','report_date','d'],['Unit','unit_id'],['Status','job_status'],['Tipe','downtime_code'],['Problem','problem','s']],'bd_id','breakdown_report',function(id){return Promise.all([R('DELETE','breakdown_manpower?bd_id=eq.'+id),R('DELETE','breakdown_delay?bd_id=eq.'+id)])})}
     function rl(){
@@ -1371,7 +1405,8 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     $('#c_u').onchange=function(){var u=byU[val('c_u')];cur=u||null;if(!u)return;
       $('#s_ps').innerHTML=opt(u.meter_type==='KM'?['KM 1','KM 2','KM 3','KM 4']:['PS 1','PS 2','PS 3','PS 4'],'','\u2014');
       $('#c_h').textContent='Membaca jadwal service…';
-      Promise.all([R('GET','v_service_status?select=current_meter,next_service_type,next_service_meter,est_plan_date,meter_type&unit_id=eq.'+encodeURIComponent(u.unit_id)),R('GET','service_log?select=actual_date,actual_meter,ps_type&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&actual_date=not.is.null&order=actual_date.desc&limit=1')]).then(function(r){
+      Promise.all([R('GET','v_service_status?select=current_meter,next_service_type,next_service_meter,est_plan_date,meter_type&unit_id=eq.'+encodeURIComponent(u.unit_id)),R('GET','service_log?select=actual_date,actual_meter,ps_type&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&actual_date=not.is.null&order=actual_date.desc&limit=1'),(u.service_pattern?R('GET','service_pattern?select=ps_type&pattern_name=eq.'+encodeURIComponent(u.service_pattern)).catch(function(){return[]}):Promise.resolve([]))]).then(function(r){
+        var pt=[];(r[2]||[]).forEach(function(x){if(pt.indexOf(x.ps_type)<0)pt.push(x.ps_type)});pt.sort();if(pt.length)$('#s_ps').innerHTML=opt(pt,'','\u2014');
         var s=r[0][0],l=r[1][0],t='';if(s){$('#c_mt').value=s.current_meter==null?'':s.current_meter;$('#s_am').value=s.current_meter==null?'':s.current_meter;$('#s_ps').value=s.next_service_type||'';$('#s_pm').value=s.next_service_meter==null?'':s.next_service_meter;$('#s_pd').value=s.est_plan_date||'';
           t='Service berikutnya: '+(s.next_service_type||'-')+' @ '+NF(s.next_service_meter)+' '+u.meter_type+' (meter sekarang '+NF(s.current_meter)+'). '}else t=(u.service_interval?'':'Unit ini belum punya interval service. ');
         if(l)t+='Service terakhir: '+l.ps_type+' @ '+NF(l.actual_meter)+' ('+D8(l.actual_date)+').';$('#c_h').textContent=t},function(e){$('#c_h').textContent='Gagal membaca: '+e.message})};
