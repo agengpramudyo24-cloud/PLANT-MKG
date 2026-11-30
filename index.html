@@ -911,7 +911,7 @@ window.svcPage=function(){
 function draw(ST,FC,AC,PF){
   var asof=ST.reduce(function(m,r){return r.update_date&&r.update_date>m?r.update_date:m},'');
   var now=new Date(),today=iso(now),tom=iso(new Date(now.getTime()+864e5));
-  var st={tab:'jad',g:'',q:'',rm:'',span:3,cls:'',aq:'',pm:'',pmod:''};
+  var st={tab:'jad',g:'',q:'',rm:'',span:3,cls:'',aq:'',pm:'',pmod:'',ap:'y',ay:'',am:'',aw:'',au:[]};
   var groups=Object.keys(ST.reduce(function(o,r){if(r.group_name)o[r.group_name]=1;return o},{})).sort();
   $('#view').innerHTML=hero('Service Schedule &amp; Achievement','Jadwal service dari HM/KM terinput, forecast part, dan pencapaian',asof||today)+
    '<div class="bar"><div class="seg" id="tabs"><button data-t="jad">Jadwal Unit</button><button data-t="kal">Kalender</button><button data-t="ach">Achievement</button><button data-t="prt">Forecast Part</button></div></div><div id="pg"></div>';
@@ -964,24 +964,67 @@ function draw(ST,FC,AC,PF){
     sp.onchange=function(){st.span=sp.value;c()};g.onchange=function(){st.g=g.value;c()};q.oninput=function(){st.q=q.value.toLowerCase();c()};c();
   }
 
+  /* pilih beberapa unit */
+  function msel(root,sel,ids,cb){
+    var sm='padding:3px 9px;font-size:12px';
+    root.style.cssText='position:relative;display:inline-block';
+    root.innerHTML='<button type="button" class="btn" data-b></button><div data-p style="display:none;position:absolute;z-index:40;top:100%;left:0;margin-top:4px;background:var(--card);border:1.5px solid #7d8aa3;border-radius:8px;padding:8px;min-width:240px;box-shadow:0 8px 22px rgba(20,35,63,.25)"><input data-q placeholder="Cari unit…" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:6px 8px;border:1.5px solid #7d8aa3;border-radius:6px;font:inherit;background:var(--card);color:var(--tx)"><div data-l style="max-height:260px;overflow:auto"></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn" style="'+sm+'" data-a>Pilih yang tampil</button><button type="button" class="btn" style="'+sm+'" data-c>Kosongkan</button><button type="button" class="btn" style="'+sm+'" data-o>Selesai</button></div></div>';
+    var b=root.querySelector('[data-b]'),pn=root.querySelector('[data-p]'),q=root.querySelector('[data-q]'),l=root.querySelector('[data-l]'),dirty=false;
+    function draw(){b.textContent=(sel.length?(sel.length===1?sel[0]:sel.length+' unit dipilih'):'Semua unit')+' ▾'}
+    function lst(){var s=q.value.toLowerCase();l.innerHTML=ids.filter(function(x){return !s||x.toLowerCase().indexOf(s)>=0}).map(function(x){return'<label style="display:flex;gap:8px;align-items:center;padding:3px 4px;cursor:pointer;font-size:13px"><input type="checkbox" value="'+esc(x)+'"'+(sel.indexOf(x)>=0?' checked':'')+'> '+esc(x)+'</label>'}).join('')||'<div style="color:var(--mut);padding:6px">Tidak ada</div>'}
+    function close(){if(pn.style.display==='none')return;pn.style.display='none';if(dirty){dirty=false;cb(sel.slice())}}
+    b.onclick=function(){if(pn.style.display==='none'){pn.style.display='block';q.value='';lst();q.focus()}else close()};
+    q.oninput=lst;q.onkeydown=function(e){if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();close()}};
+    l.onchange=function(e){var c=e.target;if(c.type!=='checkbox')return;var i=sel.indexOf(c.value);if(c.checked&&i<0)sel.push(c.value);if(!c.checked&&i>=0)sel.splice(i,1);dirty=true;draw()};
+    root.querySelector('[data-a]').onclick=function(){[].forEach.call(l.querySelectorAll('input'),function(c){if(sel.indexOf(c.value)<0)sel.push(c.value)});dirty=true;draw();lst()};
+    root.querySelector('[data-c]').onclick=function(){sel.length=0;dirty=true;draw();lst()};
+    root.querySelector('[data-o]').onclick=close;
+    var od=function(e){if(!document.body.contains(root)){document.removeEventListener('mousedown',od);return}if(!root.contains(e.target))close()};document.addEventListener('mousedown',od);
+    draw();
+  }
+  function achFilter(){
+    var Y=today.slice(0,4),yrs={};AC.forEach(function(x){if(x.plan_date)yrs[x.plan_date.slice(0,4)]=1});yrs[Y]=1;var yl=Object.keys(yrs).sort().reverse();
+    if(!st.ay||!yrs[st.ay])st.ay=Y;
+    var inY=AC.filter(function(x){return x.plan_date&&x.plan_date.slice(0,4)===st.ay});
+    var wks={};inY.forEach(function(x){var k=x.week_plan||'-';var w=wks[k]||(wks[k]={k:k,a:x.plan_date,b:x.plan_date});if(x.plan_date<w.a)w.a=x.plan_date;if(x.plan_date>w.b)w.b=x.plan_date});
+    var wl=Object.keys(wks).map(function(k){return wks[k]}).sort(function(a,b){return a.a<b.a?-1:1});
+    if(!st.am)st.am=today.slice(5,7);
+    if(!st.aw||!wks[st.aw]){var cur=inY.filter(function(x){return x.plan_date<=today}).sort(function(a,b){return a.plan_date<b.plan_date?1:-1})[0];st.aw=cur?(cur.week_plan||'-'):(wl.length?wl[wl.length-1].k:'')}
+    var res=AC.filter(function(x){
+      if(st.au.length&&st.au.indexOf(x.unit_id)<0)return false;
+      if(st.ap==='a')return true;
+      if(!x.plan_date||x.plan_date.slice(0,4)!==st.ay)return false;
+      if(st.ap==='y')return st.ay!==Y||x.plan_date<=today;
+      if(st.ap==='m')return x.plan_date.slice(5,7)===st.am;
+      return (x.week_plan||'-')===st.aw});
+    return{rows:res,yl:yl,wl:wl}}
   /* ---------- Tab 3: Achievement (= MONITOR SVC) ---------- */
   function tAch(){
-    var n=AC.length,i1=AC.filter(function(x){return x.classification=='IN RANGE'}).length,o1=AC.filter(function(x){return x.classification=='OUT RANGE'}).length,s1=AC.filter(function(x){return x.classification=='OUT STANDING'}).length;
-    var ac=AC.filter(function(x){return x.accuracy!=null}),acc=ac.length?ac.reduce(function(a,x){return a+Number(x.accuracy)},0)/ac.length*100:0;
-    var wk={},wo=[];AC.forEach(function(x){var k=x.week_plan||'-';if(!wk[k]){wk[k]={IN:0,OR:0,OS:0};wo.push(k)}wk[k][x.classification=='IN RANGE'?'IN':x.classification=='OUT RANGE'?'OR':'OS']++});
+    var FA=achFilter(),A=FA.rows;
+    var n=A.length,i1=A.filter(function(x){return x.classification=='IN RANGE'}).length,o1=A.filter(function(x){return x.classification=='OUT RANGE'}).length,s1=A.filter(function(x){return x.classification=='OUT STANDING'}).length;
+    var ac=A.filter(function(x){return x.accuracy!=null}),acc=ac.length?ac.reduce(function(a,x){return a+Number(x.accuracy)},0)/ac.length*100:0;
+    var wk={},wo=[];A.forEach(function(x){var k=x.week_plan||'-';if(!wk[k]){wk[k]={IN:0,OR:0,OS:0};wo.push(k)}wk[k][x.classification=='IN RANGE'?'IN':x.classification=='OUT RANGE'?'OR':'OS']++});
     wo.sort(function(a,b){return(parseInt(a.replace(/\D/g,''))||0)-(parseInt(b.replace(/\D/g,''))||0)});
     var mx=Math.max.apply(null,wo.map(function(k){return wk[k].IN+wk[k].OR+wk[k].OS}).concat([1]));
     var chart=wo.map(function(k){var w=wk[k],t=w.IN+w.OR+w.OS,h=function(v){return(v/mx*120)+'px'};
       return'<div style="flex:1;min-width:26px;text-align:center"><div style="height:124px;display:flex;flex-direction:column-reverse;align-items:center"><div title="In range '+w.IN+'" style="width:70%;height:'+h(w.IN)+';background:var(--green)"></div><div title="Out range '+w.OR+'" style="width:70%;height:'+h(w.OR)+';background:var(--amber)"></div><div title="Out standing '+w.OS+'" style="width:70%;height:'+h(w.OS)+';background:var(--red)"></div></div><div class="note" style="margin:2px 0 0">'+esc(k.replace('WEEK ','W'))+'</div><div style="font-size:11px"><b>'+t+'</b></div></div>'}).join('');
-    $('#pg').innerHTML='<div class="r6">'+card('Total service',n,'rencana tercatat','var(--blue)')+card('In range',i1,(n?Math.round(i1/n*100):0)+'% dari total','var(--green)')+card('Out range',o1,'selisih \u2265 toleransi','var(--amber)')+card('Out standing',s1,'belum dikerjakan','var(--red)',s1?'var(--red)':'')+card('Akurasi',N1(acc)+'%','rata-rata ketepatan HM/KM','var(--violet)')+card('Unit',Object.keys(AC.reduce(function(o,x){o[x.unit_id]=1;return o},{})).length,'pernah service','#8795ab')+'</div>'+
+    $('#pg').innerHTML='<div class="bar" id="apb" style="margin-bottom:10px;flex-wrap:wrap;gap:8px"><div class="seg" id="apg"><button data-p="w">Mingguan</button><button data-p="m">Bulanan</button><button data-p="y">Year to date</button><button data-p="a">Semua</button></div><select id="ay"></select><select id="am"></select><select id="aw"></select><span id="au"></span><span class="rg" id="apl"></span></div><div class="r6">'+card('Total service',n,'rencana tercatat','var(--blue)')+card('In range',i1,(n?Math.round(i1/n*100):0)+'% dari total','var(--green)')+card('Out range',o1,'selisih \u2265 toleransi','var(--amber)')+card('Out standing',s1,'belum dikerjakan','var(--red)',s1?'var(--red)':'')+card('Akurasi',N1(acc)+'%','rata-rata ketepatan HM/KM','var(--violet)')+card('Unit',Object.keys(A.reduce(function(o,x){o[x.unit_id]=1;return o},{})).length,'pernah service','#8795ab')+'</div>'+
      '<div class="card"><div class="ct">Achievement per Minggu<span class="leg"><span><i style="background:var(--green)"></i>In range</span><span><i style="background:var(--amber)"></i>Out range</span><span><i style="background:var(--red)"></i>Out standing</span></span></div><div style="display:flex;gap:2px;overflow-x:auto;padding-bottom:4px">'+(chart||'<div style="color:var(--mut)">Belum ada data.</div>')+'</div></div>'+
-     '<div class="card"><div class="ct">Rencana vs Aktual</div><div class="bar" style="margin:0 0 8px"><select id="fc"><option value="">Semua status</option><option>IN RANGE</option><option>OUT RANGE</option><option>OUT STANDING</option></select><input type="search" id="fq" placeholder="Cari unit\u2026"><span class="rg" id="rg"></span></div><div class="scroll"><table id="tb"></table></div></div>';
-    var f=$('#fc'),q=$('#fq');f.value=st.cls;q.value=st.aq;
-    function t(){var R=AC.filter(function(x){return(!st.cls||x.classification==st.cls)&&(!st.aq||x.unit_id.toLowerCase().indexOf(st.aq)>=0)}).sort(function(a,b){return(a.plan_date||'')<(b.plan_date||'')?1:-1});
+     '<div class="card"><div class="ct">Rencana vs Aktual</div><div class="bar" style="margin:0 0 8px"><select id="fc"><option value="">Semua status</option><option>IN RANGE</option><option>OUT RANGE</option><option>OUT STANDING</option></select><span class="rg" id="rg"></span></div><div class="scroll"><table id="tb"></table></div></div>';
+    var f=$('#fc');f.value=st.cls;
+    [].forEach.call($('#apg').children,function(b){b.className=b.dataset.p===st.ap?'on':''});
+    $('#ay').innerHTML=FA.yl.map(function(y){return'<option'+(y===st.ay?' selected':'')+'>'+y+'</option>'}).join('');$('#ay').style.display=st.ap==='a'?'none':'';
+    $('#am').innerHTML=BLN.map(function(m,i){var v=('0'+(i+1)).slice(-2);return'<option value="'+v+'"'+(v===st.am?' selected':'')+'>'+m+'</option>'}).join('');$('#am').style.display=st.ap==='m'?'':'none';
+    $('#aw').innerHTML=FA.wl.map(function(w){return'<option value="'+esc(w.k)+'"'+(w.k===st.aw?' selected':'')+'>'+esc(w.k.replace('WEEK ','W'))+' ('+D8(w.a).slice(0,6)+' \u2013 '+D8(w.b).slice(0,6)+')</option>'}).join('')||'<option>(tidak ada data)</option>';$('#aw').style.display=st.ap==='w'?'':'none';
+    $('#apl').textContent={w:'Mingguan',m:'Bulanan',y:'Year to date (1 Jan \u2013 '+(st.ay===today.slice(0,4)?D8(today):'31 Des')+')',a:'Semua data'}[st.ap]+' \u00b7 berdasarkan tanggal rencana';
+    var uids={};AC.forEach(function(x){uids[x.unit_id]=1});msel($('#au'),st.au.slice(),Object.keys(uids).sort(),function(a){st.au=a;tAch()});
+    $('#apg').onclick=function(e){var b=e.target.closest('button');if(b){st.ap=b.dataset.p;tAch()}};
+    $('#ay').onchange=function(){st.ay=this.value;st.aw='';tAch()};$('#am').onchange=function(){st.am=this.value;tAch()};$('#aw').onchange=function(){st.aw=this.value;tAch()};
+    function t(){var R=A.filter(function(x){return(!st.cls||x.classification==st.cls)}).sort(function(a,b){return(a.plan_date||'')<(b.plan_date||'')?1:-1});
       $('#rg').textContent=R.length+' catatan';
       $('#tb').innerHTML='<tr><th>Minggu</th><th>Unit</th><th>Service</th><th>Tgl rencana</th><th>Meter rencana</th><th>Tgl aktual</th><th>Meter aktual</th><th>Selisih</th><th>Status</th><th>Akurasi</th><th>Foreman / alasan</th></tr>'+
        R.slice(0,400).map(function(x){return'<tr><td>'+esc((x.week_plan||'').replace('WEEK ','W'))+'</td><td><b>'+esc(x.unit_id)+'</b></td><td>'+esc(x.ps_type||'')+'</td><td>'+D8(x.plan_date)+'</td><td>'+N0(x.plan_meter)+'</td><td>'+D8(x.actual_date)+'</td><td>'+N0(x.actual_meter)+'</td><td>'+(x.deviation==null?'-':(x.deviation>0?'+':'')+N0(x.deviation))+'</td><td>'+pill(x.classification,CC[x.classification])+'</td><td>'+(x.accuracy==null?'-':N0(x.accuracy*100)+'%')+'</td><td>'+esc([x.foreman,x.reason].filter(Boolean).join(' \u2013 '))+'</td></tr>'}).join('')}
-    f.onchange=function(){st.cls=f.value;t()};q.oninput=function(){st.aq=q.value.toLowerCase();t()};t();
+    f.onchange=function(){st.cls=f.value;t()};t();
   }
 
   /* ---------- Tab 4: Forecast part (= FORECAST 1) : per bulan / 3 / 6 / 12 bulan ---------- */
@@ -1358,6 +1401,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
 
   /* ---- Form 1: riwayat HM & KM dengan filter unit / tahun / bulan / tanggal (untuk koreksi) ---- */
   var FL=null;
+function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Date(ld))/864e5);if(df>1)return'Data terakhir tanggal '+D8(ld)+' ('+df+' hari sebelum tanggal input). Hari di antaranya belum terisi.';if(df<0)return'Tanggal input ('+D8(d)+') lebih lama dari data terakhir ('+D8(ld)+'). Angka awal terisi dari data terakhir, bukan dari hari sebelum tanggal ini; cek angkanya.';return''}
   function dayList(){if(window._gxReload)window._gxReload()}
   /* ================= FORM 1 : harian ================= */
   function f1w(){
@@ -1374,25 +1418,26 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
      '<label class="w2">Unit<select id="a_u">'+opt(uid,pre.unit,'— pilih unit —')+'</select></label>'+
      '<label id="l_s"><span id="t_s">HM awal</span><input id="a_s" inputmode="decimal"></label><label id="l_e"><span id="t_e">HM akhir</span><input id="a_e" inputmode="decimal"></label>'+
      '<label>BBM (liter)<input id="a_f" inputmode="decimal"></label><label id="l_hs" style="display:none">HM awal (jam kerja)<input id="a_hs" inputmode="decimal"></label><label id="l_he" style="display:none">HM akhir (jam kerja)<input id="a_he" inputmode="decimal"></label><label>Operator<input id="a_o"></label><label class="w3">Keterangan<input id="a_r"></label></div>'+
-     '<div class="hint" id="a_h">Pilih unit: HM/KM awal otomatis terisi dari data terakhir.</div>'+
+     '<div class="hint er" id="a_w" style="display:none"></div><div class="hint" id="a_h">Pilih unit: HM/KM awal otomatis terisi dari data terakhir.</div>'+
      '<div class="fs"><h4>P2H (pemeriksaan harian unit)</h4><label class="tg"><input type="checkbox" id="p_on" checked> P2H dilakukan hari ini</label><div class="fg" id="p_f">'+
      '<label>Hasil<select id="p_st">'+opt(['OK – layak operasi','Ada temuan'],'OK – layak operasi')+'</select></label>'+mi('p_m','Pemeriksa')+''+
      '<label class="w3" id="p_tl" style="display:none">Temuan<input id="p_t" placeholder="mis. oli rembes, ban kempis, lampu mati"></label></div><div class="hint" id="p_bd" style="display:none">Temuan yang butuh perbaikan: <button class="btn sm" id="p_go">Buat laporan breakdown (Form 2)</button></div></div>'+
      '<div style="margin-top:14px"><button class="btn pri" id="a_sv">Simpan</button></div><div class="fm" id="fm"></div></div>';
-    var cur=null;
-    function unitCh(){var u=byU[val('a_u')];cur=u||null;if(!u)return;var km=u.meter_type==='KM';var th=!!u.track_hm;$('#l_hs').style.display=$('#l_he').style.display=th?'':'none';$('#a_hs').value='';if(th)R('GET','hm_log?select=hm_finish&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&hm_finish=not.is.null&order=log_date.desc,hm_id.desc&limit=1').then(function(r){if(r[0])$('#a_hs').value=r[0].hm_finish});$('#t_s').textContent=km?'KM awal':'HM awal';$('#t_e').textContent=km?'KM akhir':'HM akhir';
+    var cur=null,lastD=null;
+    function warnD(){var w=gapMsg(val('a_d'),lastD),el=$('#a_w');el.style.display=w?'':'none';el.textContent=w?'Peringatan: '+w:'';return w}
+    function unitCh(){lastD=null;warnD();var u=byU[val('a_u')];cur=u||null;if(!u)return;var km=u.meter_type==='KM';var th=!!u.track_hm;$('#l_hs').style.display=$('#l_he').style.display=th?'':'none';$('#a_hs').value='';if(th)R('GET','hm_log?select=hm_finish&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&hm_finish=not.is.null&order=log_date.desc,hm_id.desc&limit=1').then(function(r){if(r[0])$('#a_hs').value=r[0].hm_finish});$('#t_s').textContent=km?'KM awal':'HM awal';$('#t_e').textContent=km?'KM akhir':'HM akhir';
       var q=km?'km_log?select=km_end,log_date&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&km_end=gt.100&order=log_date.desc,km_id.desc&limit=1':'hm_log?select=hm_finish,log_date&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&hm_finish=not.is.null&order=log_date.desc,hm_id.desc&limit=1';
       $('#a_h').textContent='Mencari data terakhir…';
-      R('GET',q).then(function(r){var x=r[0];if(x){var v=km?x.km_end:x.hm_finish;$('#a_s').value=v;$('#a_h').textContent='Terakhir tercatat: '+NF(v)+' '+u.meter_type+' ('+D8(x.log_date)+'). Kolom awal diisi otomatis, ubah jika berbeda.'}else $('#a_h').textContent='Belum ada data '+u.meter_type+' untuk unit ini.'},function(e){$('#a_h').textContent='Gagal membaca data terakhir: '+e.message})}
+      R('GET',q).then(function(r){var x=r[0];if(x){lastD=x.log_date;warnD();var v=km?x.km_end:x.hm_finish;$('#a_s').value=v;$('#a_h').textContent='Terakhir tercatat: '+NF(v)+' '+u.meter_type+' ('+D8(x.log_date)+'). Kolom awal diisi otomatis, ubah jika berbeda.'}else $('#a_h').textContent='Belum ada data '+u.meter_type+' untuk unit ini.'},function(e){$('#a_h').textContent='Gagal membaca data terakhir: '+e.message})}
     f1chg=function(){unitCh()};
-    $('#a_u').addEventListener('change',function(){dayList({u:val('a_u')})});$('#a_d').addEventListener('change',function(){var d=val('a_d');if(d)dayList({d:d,y:d.slice(0,4),m:d.slice(5,7)})});
+    $('#a_u').addEventListener('change',function(){dayList({u:val('a_u')})});$('#a_d').addEventListener('change',function(){warnD();var d=val('a_d');if(d)dayList({d:d,y:d.slice(0,4),m:d.slice(5,7)})});
     $('#a_u').onchange=unitCh;if(pre.unit)unitCh();if(pre.unit)$('#a_u').value=pre.unit;
     $('#p_st').onchange=function(){var t=val('p_st')==='Ada temuan';$('#p_tl').style.display=t?'':'none';$('#p_bd').style.display=t?'':'none'};
     $('#p_on').onchange=function(){$('#p_f').style.opacity=this.checked?1:.4};
     $('#p_go').onclick=function(){st.pre={f2:{unit:val('a_u'),problem:val('p_t'),d:val('a_d'),sh:val('a_sh'),hm:val('a_e')}};st.tab='f2';show()};
     $('#a_sv').onclick=function(){run(this,function(){
       var u=cur;if(!u)throw new Error('Pilih unit dulu.');var km=u.meter_type==='KM',s=num(val('a_s')),e=num(val('a_e')),f=num(val('a_f')),d=val('a_d');
-      if(!d)throw new Error('Isi tanggal.');var did=[];var jobs=[];
+      if(!d)throw new Error('Isi tanggal.');var wg=warnD();if(wg&&!confirm('Peringatan: '+wg+'\n\nTetap simpan untuk tanggal '+D8(d)+'?'))throw new Error('Dibatalkan – periksa tanggalnya.');var did=[];var jobs=[];
       if(e!=null||s!=null||f!=null){if(s==null||e==null)throw new Error('Isi '+(km?'KM':'HM')+' awal dan akhir.');if(e<s)throw new Error('Akhir lebih kecil dari awal.');if(!km&&e-s>24)throw new Error('HM sehari lebih dari 24 jam – cek angkanya.');
         jobs.push(km?R('POST','km_log',[{log_date:d,unit_id:u.unit_id,km_start:s,km_end:e,fuel_liter:f,remark:txt(val('a_r'))}]):R('POST','hm_log',[{log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:s,hm_finish:e,fuel_liter:f,operator:txt(val('a_o')),remark:txt(val('a_r'))}]));did.push((km?'KM':'HM')+' '+NF(e))}
       if(u.track_hm){var hs=num(val('a_hs')),he=num(val('a_he'));if(he!=null){if(hs==null)hs=he;if(he<hs)throw new Error('HM akhir lebih kecil dari HM awal.');if(he-hs>24)throw new Error('HM sehari lebih dari 24 jam \u2013 cek angkanya.');
@@ -1415,16 +1460,17 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     function loadHm(){if(!thU.length)return Promise.resolve();return R('GET','hm_log?select=unit_id,hm_finish,log_date&unit_id=in.('+thU.map(encodeURIComponent).join(',')+')&hm_finish=not.is.null&order=log_date.desc,hm_id.desc&limit=200').then(function(r){hmOf={};r.forEach(function(x){if(hmOf[x.unit_id]==null)hmOf[x.unit_id]=x.hm_finish});document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){if(byU[tr.dataset.un].track_hm){var i=tr.querySelector('input[data-k=e]');i.title='HM terakhir '+NF(hmOf[tr.dataset.un])+' \u2013 tulis HM/KM, contoh 234/12567. Hanya KM: 12567. Hanya HM: 234/'}})},function(){})}
     function fillLast(rows){meterOf={};dateOf={};(rows||[]).forEach(function(r){meterOf[r.unit_id]=r.last_meter;dateOf[r.unit_id]=r.last_date})}
     fillLast(LAST);
+    function gapRows(){var d=val('a_d'),n=0;document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){var id=tr.dataset.un,c=tr.children[4];if(!c)return;c.style.background='';c.title='';var m=gapMsg(d,dateOf[id]);if(m){n++;c.style.background=new Date(d)<new Date(dateOf[id])?'#ffd4d4':'#fff3b0';c.title=m}});var w=$('#bk_w');if(!w)return;w.style.display=n?'':'none';w.textContent=n?'Peringatan: '+n+' unit datanya tidak berurutan dengan tanggal input ('+D8(d)+'). Kuning = ada hari yang belum terisi, merah = tanggal lebih lama dari data terakhir. Lihat kolom "Tgl terakhir".':''}
     var list=U.filter(function(u){return u.status==null||u.status==='Active'||u.status===''});
     $('#f1b').innerHTML='<div class="card"><div class="ct">Form 1 – Input HM / KM semua unit sekaligus</div><div class="fg" style="grid-template-columns:repeat(auto-fill,minmax(150px,210px))">'+
      '<label>Tanggal<input type="date" id="a_d" value="'+today+'"></label><label>Shift<select id="a_sh">'+opt(['1','2'],'1')+'</select></label><label>Cari unit<input id="a_q" placeholder="ketik untuk menyaring"></label></div>'+
-     (LAST===null?'<div class="hint er">Data terakhir belum bisa dibaca \u2013 jalankan pms_forms.sql terbaru di Supabase.</div>':'')+
+     '<div class="hint er" id="bk_w" style="display:none"></div>'+(LAST===null?'<div class="hint er">Data terakhir belum bisa dibaca \u2013 jalankan pms_forms.sql terbaru di Supabase.</div>':'')+
      '<div class="scroll" style="max-height:60vh;margin-top:10px"><table class="bt" id="bt"></table></div>'+
      '<div style="margin-top:14px"><button class="btn pri" id="bk_sv">Simpan semua</button> <span class="note" id="bk_n"></span></div><div class="fm" id="fm"></div></div>';
     function table(){
       $('#bt').innerHTML='<tr><th>Unit</th><th>Model</th><th>Satuan</th><th class="h1">Awal (terakhir)</th><th class="h1">Tgl terakhir</th><th class="h2" style="min-width:130px">HM/KM akhir (isi)</th><th>Selisih</th><th class="h3" style="min-width:100px">BBM (L) (isi)</th><th class="h3" style="min-width:130px">Operator (isi)</th>'+'</tr>'+
         list.map(function(u){var a=meterOf[u.unit_id];return'<tr data-un="'+esc(u.unit_id)+'" data-q="'+esc((u.unit_id+' '+(u.model||'')).toLowerCase())+'"><td><b>'+esc(u.unit_id)+'</b></td><td>'+esc(u.model||'')+'</td><td>'+esc(u.meter_type||'HM')+'</td><td class="n">'+NF(a)+'</td><td>'+D8(dateOf[u.unit_id])+'</td><td><input data-k="e" inputmode="'+(u.track_hm?'text':'decimal')+'" autocomplete="off"'+(u.track_hm?' placeholder="HM/KM  mis. 234/12567" title="Unit ini dicatat HM dan KM. Tulis HM/KM, contoh 234/12567. Hanya KM: 12567. Hanya HM: 234/"':'')+'></td><td class="n df"></td><td><input data-k="f" inputmode="decimal" autocomplete="off"></td><td><input data-k="o" autocomplete="off" style="text-transform:uppercase"></td>'+'</tr>'}).join('')}
-    table();loadHm();
+    table();loadHm();gapRows();
     $('#a_q').oninput=function(){var q=this.value.toLowerCase();document.querySelectorAll('#bt tr[data-un]').forEach(function(r){r.style.display=!q||r.dataset.q.indexOf(q)>=0?'':'none'})};
     $('#bt').oninput=function(e){var i=e.target;if(i.dataset.k!=='e')return;var tr=i.closest('tr'),u=byU[tr.dataset.un],a=meterOf[u.unit_id],e_=hk(i.value,u).e,c=tr.querySelector('.df');
       if(e_==null||a==null){c.textContent='';c.style.color='';return}var d=e_-a,days=Math.max(1,Math.round((new Date(val('a_d'))-new Date(dateOf[u.unit_id]))/864e5)||1),lim=u.meter_type==='KM'?1e9:24*days;
@@ -1446,21 +1492,22 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     })();
     $('#bt').onkeyup=function(){var n=0;document.querySelectorAll('#bt input[data-k=e]').forEach(function(i){if(i.value.trim())n++});$('#bk_n').textContent=n+' unit terisi'};
     $('#bk_sv').onclick=function(){run(this,function(){
-      var d=val('a_d');if(!d)throw new Error('Isi tanggal.');var hm=[],km=[],err=[],names=[];
+      var d=val('a_d');if(!d)throw new Error('Isi tanggal.');var hm=[],km=[],err=[],names=[],wl=[];
       document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){var u=byU[tr.dataset.un],ei=tr.querySelector('[data-k=e]'),fi=tr.querySelector('[data-k=f]'),oi=tr.querySelector('[data-k=o]'),op=oi&&oi.value.trim()?oi.value.trim().toUpperCase():null,pk=hk(ei.value,u),e=pk.e,f=num(fi.value);if(pk.bad){err.push(u.unit_id+': format salah \u2013 tulis HM/KM, contoh 234/12567');return}
         var h=pk.h;
         if(h!=null){var hs=hmOf[u.unit_id];if(hs==null)hs=h;if(h<hs){err.push(u.unit_id+': HM akhir ('+h+') lebih kecil dari HM awal ('+hs+')');return}if(h-hs>24*3){err.push(u.unit_id+': HM naik '+(h-hs)+' jam \u2013 cek angkanya');return}hm.push({log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:hs,hm_finish:h,fuel_liter:null,operator:op})}
-        if(e==null&&f==null)return;if(e==null){err.push(u.unit_id+': isi HM/KM akhir');return}
+        if(e==null&&f==null)return;if(e==null){err.push(u.unit_id+': isi HM/KM akhir');return}if(gapMsg(d,dateOf[u.unit_id]))wl.push(u.unit_id);
         var s=meterOf[u.unit_id];if(s==null)s=e;if(e<s){err.push(u.unit_id+': akhir ('+e+') lebih kecil dari awal ('+s+')');return}
         if(u.meter_type==='KM')km.push({log_date:d,unit_id:u.unit_id,km_start:s,km_end:e,fuel_liter:f});else hm.push({log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:s,hm_finish:e,fuel_liter:f,operator:op})});
       if(err.length)throw new Error(err.slice(0,4).join(' | ')+(err.length>4?' … (+'+(err.length-4)+')':''));
       if(!hm.length&&!km.length)throw new Error('Belum ada unit yang diisi.');
+      if(wl.length&&!confirm('Peringatan: '+wl.length+' unit datanya tidak berurutan dengan tanggal input ('+D8(d)+'):\n'+wl.slice(0,12).join(', ')+(wl.length>12?' …':'')+'\n\nTetap simpan?'))throw new Error('Dibatalkan – periksa tanggalnya.');
       var jobs=[];if(hm.length)jobs.push(R('POST','hm_log',hm));if(km.length)jobs.push(R('POST','km_log',km));
       return Promise.all(jobs).then(function(){return R('GET','v_last_meter?select=unit_id,last_meter,last_date,src').catch(function(){return null})}).then(function(r){
         if(r)fillLast(r);else{hm.concat(km).forEach(function(x){meterOf[x.unit_id]=x.hm_finish!=null?x.hm_finish:x.km_end;dateOf[x.unit_id]=d})}
-        table();loadHm();$('#a_q').value='';$('#bk_n').textContent='';rl();return 'Tersimpan ✓ '+(hm.length+km.length)+' unit ('+hm.length+' HM, '+km.length+' KM)'})})};
-    f1chg=function(){loadHm();R('GET','v_last_meter?select=unit_id,last_meter,last_date,src').then(function(r){fillLast(r);document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){var c=tr.children,id=tr.dataset.un;c[3].textContent=NF(meterOf[id]);c[4].textContent=D8(dateOf[id])})},function(){})};
-    $('#a_d').addEventListener('change',function(){var d=val('a_d');if(d)dayList({d:d,y:d.slice(0,4),m:d.slice(5,7)})});
+        table();loadHm();gapRows();$('#a_q').value='';$('#bk_n').textContent='';rl();return 'Tersimpan ✓ '+(hm.length+km.length)+' unit ('+hm.length+' HM, '+km.length+' KM)'})})};
+    f1chg=function(){loadHm();R('GET','v_last_meter?select=unit_id,last_meter,last_date,src').then(function(r){fillLast(r);document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){var c=tr.children,id=tr.dataset.un;c[3].textContent=NF(meterOf[id]);c[4].textContent=D8(dateOf[id])});gapRows()},function(){})};
+    $('#a_d').addEventListener('change',function(){gapRows();var d=val('a_d');if(d)dayList({d:d,y:d.slice(0,4),m:d.slice(5,7)})});
     function rl(){
       dayList();
       }
