@@ -1120,7 +1120,6 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     var ys=[];for(var y=Y;y>=Y-4;y--)ys.push(String(y));
     var dlU='<datalist id="dl_gu">'+uid.map(function(x){return'<option value="'+esc(x.v)+'">'}).join('')+'</datalist><datalist id="dl_gc">'+lst('Act_Category').map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist><datalist id="dl_gs">'+lst('Act_Status').map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist>';
     host.innerHTML='<div class="card"><div class="ct">'+(emb?'Tabel data \u2013 lihat &amp; koreksi seperti Excel':'Data \u2013 tabel yang bisa diedit seperti Excel')+'</div>'+
-      '<div class="note" style="margin:0 0 10px">Klik sel lalu ketik. Sel yang diubah berwarna <b style="background:#fff3b0;padding:0 4px">kuning</b>, yang salah <b style="background:#ffd4d4;padding:0 4px">merah</b>. <b>Tempel dari Excel</b> (Ctrl+V) mengisi ke bawah dan ke kanan mulai dari sel yang dipilih. Panah, Enter, dan PageUp/PageDown memindahkan sel. Tidak ada yang tersimpan sebelum menekan <b>Simpan semua</b>.</div>'+
       '<div class="bar" style="gap:8px;flex-wrap:wrap;margin:0 0 8px"><div class="seg" id="g_tabs">'+keys.map(function(k){return'<button data-t="'+k+'" class="'+(k===GS.tab?'on':'')+'">'+GCFG[k].label+'</button>'}).join('')+'</div>'+
       '<select id="gf_u"><option value="">Semua unit</option>'+uid.map(function(x){return'<option value="'+esc(x.v)+'"'+(x.v===GS.u?' selected':'')+'>'+esc(x.l)+'</option>'}).join('')+'</select>'+
       '<select id="gf_y"><option value="">Semua tahun</option>'+ys.map(function(x){return'<option'+(x===GS.y?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'+
@@ -1154,12 +1153,52 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
           return'<td style="padding:0;background:'+(bad?'#ffd4d4':ch||r.isNew?'#fff3b0':'')+'"><input data-r="'+i+'" data-c="'+c[0]+'" data-ty="'+c[2]+'" style="width:'+c[3]+'px;border:0;background:transparent;padding:5px 7px;font:inherit;font-size:12px;text-align:'+(c[2]==='n'?'right':'left')+'" value="'+esc(cv(r.cur[c[0]]))+'" autocomplete="off"'+(c[2]==='u'?' list="dl_gu"':c[2]==='m'?' list="dl_m"':c[2]==='c'?' list="dl_gc"':c[2]==='s'?' list="dl_gs"':c[2]==='h'?' list="dl_t" placeholder="HH:MM"':c[2]==='n'?' inputmode="decimal"':'')+(r.del?' disabled':'')+' title="'+esc(bad?p.bad:'')+'"></td>'}).join('')+'<td style="font-size:11px;'+(er?'background:#ffd4d4;':'')+'color:'+(er?'#b3261e':'#9a6700')+'">'+esc(er||r.warn||'')+'</td></tr>'}).join('')+(rows.length?'':'<tr><td colspan="'+(cfg.cols.length+3)+'" style="color:var(--mut)">Tidak ada data untuk filter ini. Gunakan + Tambah baris atau ubah filter.</td></tr>');
       var n=dirtyN(),bad=rows.filter(function(r){return !r.del&&isDirty(r)&&rowErr(r)}).length;
       $('#g_info').textContent=rows.length+' baris'+(n?' \u00b7 '+n+' diubah':'')+(bad?' \u00b7 '+bad+' salah':'');
-      $('#g_save').textContent='Simpan semua'+(n?' ('+n+')':'');$('#g_save').disabled=!n||busy;$('#g_undo').disabled=!n}
+      $('#g_save').textContent='Simpan semua'+(n?' ('+n+')':'');$('#g_save').disabled=!n||busy;$('#g_undo').disabled=!n;hl()}
+    var pend=null,SEL=null;
+    function cidx(c){return cfg.cols.map(function(x){return x[0]}).indexOf(c)}
+    function focusCell(r,ci){var c=cfg.cols[ci];if(!c)return;var el=$('#g_tb').querySelector('input[data-r="'+r+'"][data-c="'+c[0]+'"],select[data-r="'+r+'"][data-c="'+c[0]+'"]');if(el){el.focus();if(el.select)try{el.select()}catch(x){}}}
+    function normV(ty,p,raw){return p.bad?raw:(ty==='h'?(p.v?p.v.slice(0,5):''):(p.v==null?'':p.v))}
+    function commit(t){var r=rows[+t.dataset.r],c=t.dataset.c,ty=t.dataset.ty,p=parseCell(ty,t.value),nv=normV(ty,p,t.value);if(!r||cv(nv)===cv(r.cur[c]))return false;r.cur[c]=nv;return true}
+    function hl(){var tb=$('#g_tb');if(!tb)return;[].forEach.call(tb.querySelectorAll('td[data-sel]'),function(td){td.removeAttribute('data-sel');td.style.boxShadow=''});
+      if(!SEL)return;var a=Math.min(SEL.r0,SEL.r1),b=Math.max(SEL.r0,SEL.r1);for(var i=a;i<=b;i++){var el=tb.querySelector('input[data-r="'+i+'"][data-c="'+SEL.c+'"],select[data-r="'+i+'"][data-c="'+SEL.c+'"]');if(el){var td=el.parentNode;td.setAttribute('data-sel','1');td.style.boxShadow='inset 0 0 0 2px #2563eb'}}}
+    function gkey(e){var t=e.target;if(!t.dataset||t.dataset.r===undefined||!t.dataset.c)return;
+      var r=+t.dataset.r,ci=cidx(t.dataset.c),K=e.key,nC=cfg.cols.length,c=t.dataset.c,ctl=e.ctrlKey||e.metaKey;
+      function stop(){e.preventDefault();e.stopPropagation()}
+      function mv(rr,cc){stop();rr=Math.max(0,Math.min(rows.length-1,rr));cc=Math.max(0,Math.min(nC-1,cc));if(SEL){SEL=null}var ch=commit(t);if(ch)paint();else hl();focusCell(rr,cc)}
+      if(ctl&&(K==='d'||K==='D')){stop();commit(t);var a,b;
+        if(SEL&&SEL.c===c&&SEL.r0!==SEL.r1){a=Math.min(SEL.r0,SEL.r1);b=Math.max(SEL.r0,SEL.r1);for(var i=a+1;i<=b;i++)if(!rows[i].del)rows[i].cur[c]=rows[a].cur[c];SEL=null;paint();focusCell(b,ci)}
+        else if(r>0){rows[r].cur[c]=rows[r-1].cur[c];SEL=null;paint();focusCell(Math.min(rows.length-1,r+1),ci)}return}
+      if(ctl&&(K==='r'||K==='R')){stop();commit(t);if(ci>0){rows[r].cur[c]=rows[r].cur[cfg.cols[ci-1][0]];paint();focusCell(r,Math.min(nC-1,ci+1))}return}
+      if(ctl&&(K===';'||K===':')){stop();var ty=t.dataset.ty;if(ty==='d'||ty==='h'){var d=new Date(Date.now()+8*3600000).toISOString();rows[r].cur[c]=ty==='d'?d.slice(0,10):d.slice(11,16);paint();focusCell(r,ci)}return}
+      if(ctl&&(K==='s'||K==='S')){stop();if(commit(t))paint();$('#g_save').click();return}
+      if(ctl&&K==='Enter'){stop();commit(t);rows.splice(r+1,0,{isNew:true,cur:cfg.neu({u:GS.u,d:GS.d}),orig:{}});SEL=null;paint();focusCell(r+1,0);return}
+      if(ctl&&K==='Home'){mv(0,0);return}
+      if(ctl&&K==='End'){mv(rows.length-1,nC-1);return}
+      if(ctl||e.altKey)return;
+      if(K==='Escape'){t.value=t.defaultValue;SEL=null;hl();return}
+      if(K==='Delete'&&SEL&&SEL.c===c){stop();var a2=Math.min(SEL.r0,SEL.r1),b2=Math.max(SEL.r0,SEL.r1);for(var k=a2;k<=b2;k++)if(!rows[k].del)rows[k].cur[c]='';SEL=null;paint();focusCell(a2,ci);return}
+      if(e.shiftKey&&(K==='ArrowDown'||K==='ArrowUp')){stop();if(!SEL||SEL.c!==c)SEL={c:c,r0:r,r1:r};SEL.r1=Math.max(0,Math.min(rows.length-1,SEL.r1+(K==='ArrowDown'?1:-1)));hl();return}
+      if(K==='Enter'){if(e.shiftKey){mv(r-1,ci);return}
+        if(r===rows.length-1&&rows[r].isNew&&!rows[r].del){commit(t);rows.push({isNew:true,cur:cfg.neu({u:GS.u,d:GS.d}),orig:{}});paint();focusCell(r+1,ci);stop();return}
+        mv(r+1,ci);return}
+      if(K==='Tab'){if(e.shiftKey){if(ci>0)mv(r,ci-1);else if(r>0)mv(r-1,nC-1);else return;return}
+        if(ci<nC-1)mv(r,ci+1);else if(r<rows.length-1)mv(r+1,0);return}
+      if(e.shiftKey)return;
+      if(K==='ArrowDown'){mv(r+1,ci);return}
+      if(K==='ArrowUp'){mv(r-1,ci);return}
+      if(K==='PageDown'){mv(r+10,ci);return}
+      if(K==='PageUp'){mv(r-10,ci);return}
+      if(t.tagName==='INPUT'){var sa=t.selectionStart,sb=t.selectionEnd,ln=t.value.length,all=(sa===0&&sb===ln);
+        if(K==='ArrowRight'&&((sa===ln&&sb===ln)||all)){mv(r,ci+1);return}
+        if(K==='ArrowLeft'&&((sa===0&&sb===0)||all)){mv(r,ci-1);return}}
+    }
     function restore(f){f.row.focus();if(f.pos!=null)try{f.row.setSelectionRange(f.pos,f.pos)}catch(z){}}
     function mount(){
       var tb=$('#g_tb');
-      tb.addEventListener('change',function(e){var t=e.target;if(t.dataset.s!==undefined||!t.dataset.r)return;var r=rows[+t.dataset.r],c=t.dataset.c,ty=t.dataset.ty,p=parseCell(ty,t.value);r.cur[c]=p.bad?t.value:(ty==='d'||ty==='u'||ty==='n'?(p.v==null?'':p.v):(ty==='h'?(p.v?p.v.slice(0,5):''):(p.v==null?'':p.v)));
-        var ids=t.dataset.r+'|'+c;paint();var nx=tb.querySelector('input[data-r="'+t.dataset.r+'"][data-c="'+c+'"]');});
+      tb.addEventListener('change',function(e){var t=e.target;if(t.dataset.s!==undefined||t.dataset.r===undefined)return;var pf=pend;pend=null;if(commit(t)){paint();if(pf)focusCell(pf.r,pf.ci)}});
+      tb.addEventListener('mousedown',function(e){var t=e.target;if(t.dataset&&t.dataset.r!==undefined&&t.dataset.c)pend={r:+t.dataset.r,ci:cidx(t.dataset.c)};if(SEL){SEL=null;hl()}});
+      tb.addEventListener('focusin',function(){pend=null});
+      tb.addEventListener('keydown',gkey);
       tb.addEventListener('paste',function(e){var t=e.target;if(!t.dataset.r)return;var tx=(e.clipboardData||window.clipboardData).getData('text');if(!tx||(tx.indexOf('\t')<0&&tx.indexOf('\n')<0))return;e.preventDefault();
         var lines=tx.replace(/\r/g,'').split('\n');if(lines.length&&lines[lines.length-1]==='')lines.pop();var grid=lines.map(function(l){return l.split('\t')});
         var r0=+t.dataset.r,c0=cfg.cols.map(function(c){return c[0]}).indexOf(t.dataset.c);
@@ -1194,6 +1233,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
         rows=r.map(function(x){var cur={},orig={};cfg.cols.forEach(function(c){var v=x[c[0]];if(c[2]==='h'&&v)v=String(v).slice(0,5);cur[c[0]]=v==null?'':v;orig[c[0]]=v==null?'':v});return{id:x[cfg.id],cur:cur,orig:orig}});
         paint();msg(okMsg||(rows.length>=300?'Menampilkan 300 baris terbaru. Persempit filter untuk melihat yang lain.':''),!!okMsg||rows.length<300)},function(er){msg('Gagal memuat: '+er.message,false)})}
     mount();dlm();load();
+    window._gxReload=emb?function(){if(!dirtyN()&&$('#g_tb'))load()}:null;
   }
 
   /* ================= RIWAYAT PERUBAHAN (audit log) + kembalikan ================= */
@@ -1202,7 +1242,6 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
   function histMount(host,o){
     var H={tbl:o.tbl||'',op:'',u:o.u||'',by:'',from:'',to:''},rows=[];
     host.innerHTML='<div class="card"><div class="ct">Riwayat perubahan</div>'+
-      '<div class="note" style="margin:0 0 10px">Setiap tambah, ubah, dan hapus data tercatat otomatis: siapa, kapan, isi lama dan baru. <b>Kembalikan</b> mengembalikan nilai lama (ubah), memunculkan lagi baris yang dihapus, atau menghapus baris yang baru ditambah. Pengembalian itu sendiri juga tercatat. Kalau satu kejadian breakdown dihapus, kembalikan dulu baris laporannya, baru baris delay / mekaniknya.</div>'+
       '<div class="bar" style="gap:8px;flex-wrap:wrap;margin:0 0 8px">'+(o.back?'<button class="btn" id="h_back">← Kembali ke tabel</button>':'')+
       '<select id="h_t"><option value="">Semua tabel</option>'+Object.keys(HLAB).map(function(k){return'<option value="'+k+'"'+(k===H.tbl?' selected':'')+'>'+HLAB[k]+'</option>'}).join('')+'</select>'+
       '<select id="h_o"><option value="">Semua aksi</option><option value="INSERT">Tambah</option><option value="UPDATE">Ubah</option><option value="DELETE">Hapus</option></select>'+
@@ -1239,7 +1278,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     load();
   }
 
-  function show(){document.querySelectorAll('#itabs button').forEach(function(b){b.className=b.dataset.t===st.tab?'on':''});({f1:f1w,f2:f2,f3:f3,f4:f4,dt:gridPage,hist:function(){histMount($('#ipg'),{})},cfg:cfg,gp:gp})[st.tab]();var gx=$('#gx');gx.innerHTML='';if(FORMGRID[st.tab])gridMount(gx,FORMGRID[st.tab],true)}
+  function show(){window._gxReload=null;document.querySelectorAll('#itabs button').forEach(function(b){b.className=b.dataset.t===st.tab?'on':''});({f1:f1w,f2:f2,f3:f3,f4:f4,dt:gridPage,hist:function(){histMount($('#ipg'),{})},cfg:cfg,gp:gp})[st.tab]();var gx=$('#gx');gx.innerHTML='';if(FORMGRID[st.tab])gridMount(gx,FORMGRID[st.tab],true)}
 
   /* ---- util form ---- */
   function msg(t,ok){var m=$('#fm');if(m){m.className='fm '+(ok?'ok':'er');m.textContent=t}}
@@ -1281,6 +1320,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     })}
   var f1chg=function(){};
   function recent(host,title,path,cols,idc,table,after,edit){
+    if(window._gxReload)setTimeout(function(){window._gxReload&&window._gxReload()},700);
     edit=EDITS[table]||edit;
     if(edit)path=path.replace(/select=([^&]*)/,function(m,sl){var a=sl.split(',');edit.forEach(function(f){if(a.indexOf(f[0])<0)a.push(f[0])});return'select='+a.join(',')});
     host.innerHTML='<div class="ct" style="margin-top:14px">'+title+'</div><div class="scroll"><table class="rt"><tr><td style="color:var(--mut)">Memuat…</td></tr></table></div>';
@@ -1298,32 +1338,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
 
   /* ---- Form 1: riwayat HM & KM dengan filter unit / tahun / bulan / tanggal (untuk koreksi) ---- */
   var FL=null;
-  function dayList(setTo){
-    var now=today,Y=+now.slice(0,4),BL=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-    if(!FL)FL={u:'',y:String(Y),m:now.slice(5,7),d:''};
-    if(setTo){for(var k in setTo)FL[k]=setTo[k]}
-    var bar=$('#rc1f');if(!bar)return;
-    var ys=[];for(var y=Y;y>=Y-4;y--)ys.push(String(y));if(ys.indexOf(FL.y)<0&&FL.y)ys.push(FL.y);
-    bar.innerHTML='<div class="ct" style="margin-top:14px">Riwayat HM / KM \u2013 filter lalu klik <b>Ubah</b> untuk koreksi</div><div class="bar" style="margin:0 0 4px;gap:8px;flex-wrap:wrap">'+
-      '<select id="fl_u"><option value="">Semua unit</option>'+uid.map(function(x){return'<option value="'+esc(x.v)+'"'+(x.v===FL.u?' selected':'')+'>'+esc(x.l)+'</option>'}).join('')+'</select>'+
-      '<select id="fl_y"><option value="">Semua tahun</option>'+ys.map(function(x){return'<option'+(x===FL.y?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'+
-      '<select id="fl_m"><option value="">Semua bulan</option>'+BL.map(function(x,i){var v=('0'+(i+1)).slice(-2);return'<option value="'+v+'"'+(v===FL.m?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'+
-      '<input type="date" id="fl_d" value="'+(FL.d||'')+'" title="Tanggal tertentu (kosongkan untuk satu bulan penuh)"><button class="btn sm" id="fl_x">Reset</button><span class="note" id="fl_n" style="margin:0"></span></div>';
-    var ch=function(){FL={u:$('#fl_u').value,y:$('#fl_y').value,m:$('#fl_m').value,d:$('#fl_d').value};if(FL.d){FL.y=FL.d.slice(0,4);FL.m=FL.d.slice(5,7)}dayList()};
-    ['fl_u','fl_y','fl_m','fl_d'].forEach(function(i){$('#'+i).onchange=ch});
-    $('#fl_x').onclick=function(){FL=null;dayList()};
-    var f='';
-    if(FL.d)f='&log_date=eq.'+FL.d;
-    else if(FL.y&&FL.m){var last=new Date(Date.UTC(+FL.y,+FL.m,0)).getUTCDate();f='&log_date=gte.'+FL.y+'-'+FL.m+'-01&log_date=lte.'+FL.y+'-'+FL.m+'-'+('0'+last).slice(-2)}
-    else if(FL.y)f='&log_date=gte.'+FL.y+'-01-01&log_date=lte.'+FL.y+'-12-31';
-    else if(FL.m)f='';
-    if(FL.u)f+='&unit_id=eq.'+encodeURIComponent(FL.u);
-    var lim=300;
-    var lab=(FL.u||'semua unit')+' \u00b7 '+(FL.d?D8(FL.d):((FL.m?BL[+FL.m-1]+' ':'')+(FL.y||'semua tahun')));
-    $('#fl_n').textContent='Maksimal '+lim+' baris terbaru per tabel \u2013 persempit filter bila perlu.';
-    recent($('#rc1d'),'HM \u00b7 '+lab,'hm_log?select=hm_id,log_date,unit_id,hm_start,hm_finish,fuel_liter,operator'+'&order=log_date.desc,unit_id.asc,hm_id.desc&limit='+lim+f.replace(/^&/,'&'),[['Tgl','log_date','d'],['Unit','unit_id'],['HM awal','hm_start','n'],['HM akhir','hm_finish','n'],['BBM','fuel_liter','n'],['Operator','operator']],'hm_id','hm_log');
-    recent($('#rc1dk'),'KM \u00b7 '+lab,'km_log?select=km_id,log_date,unit_id,km_start,km_end,fuel_liter'+'&order=log_date.desc,unit_id.asc,km_id.desc&limit='+lim+f,[['Tgl','log_date','d'],['Unit','unit_id'],['KM awal','km_start','n'],['KM akhir','km_end','n'],['BBM','fuel_liter','n']],'km_id','km_log')}
-
+  function dayList(){if(window._gxReload)window._gxReload()}
   /* ================= FORM 1 : harian ================= */
   function f1w(){
     $('#ipg').innerHTML='<div class="bar" style="margin-bottom:10px"><div class="seg" id="f1m"><button data-m="bulk">Semua unit sekaligus (cepat)</button><button data-m="one">Satu unit + P2H</button></div></div><div id="f1b"></div>';
@@ -1343,7 +1358,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
      '<div class="fs"><h4>P2H (pemeriksaan harian unit)</h4><label class="tg"><input type="checkbox" id="p_on" checked> P2H dilakukan hari ini</label><div class="fg" id="p_f">'+
      '<label>Hasil<select id="p_st">'+opt(['OK – layak operasi','Ada temuan'],'OK – layak operasi')+'</select></label>'+mi('p_m','Pemeriksa')+''+
      '<label class="w3" id="p_tl" style="display:none">Temuan<input id="p_t" placeholder="mis. oli rembes, ban kempis, lampu mati"></label></div><div class="hint" id="p_bd" style="display:none">Temuan yang butuh perbaikan: <button class="btn sm" id="p_go">Buat laporan breakdown (Form 2)</button></div></div>'+
-     '<div style="margin-top:14px"><button class="btn pri" id="a_sv">Simpan</button></div><div class="fm" id="fm"></div></div><div id="rc1f"></div><div id="rc1d" class="scr"></div><div id="rc1dk"></div><div id="rc1"></div><div id="rc1k"></div>';
+     '<div style="margin-top:14px"><button class="btn pri" id="a_sv">Simpan</button></div><div class="fm" id="fm"></div></div>';
     var cur=null;
     function unitCh(){var u=byU[val('a_u')];cur=u||null;if(!u)return;var km=u.meter_type==='KM';var th=!!u.track_hm;$('#l_hs').style.display=$('#l_he').style.display=th?'':'none';$('#a_hs').value='';if(th)R('GET','hm_log?select=hm_finish&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&hm_finish=not.is.null&order=log_date.desc,hm_id.desc&limit=1').then(function(r){if(r[0])$('#a_hs').value=r[0].hm_finish});$('#t_s').textContent=km?'KM awal':'HM awal';$('#t_e').textContent=km?'KM akhir':'HM akhir';
       var q=km?'km_log?select=km_end,log_date&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&km_end=gt.100&order=log_date.desc,km_id.desc&limit=1':'hm_log?select=hm_finish,log_date&unit_id=eq.'+encodeURIComponent(u.unit_id)+'&hm_finish=not.is.null&order=log_date.desc,hm_id.desc&limit=1';
@@ -1368,8 +1383,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
       return Promise.all(jobs).then(function(){$('#a_e').value='';$('#a_he').value='';$('#a_f').value='';$('#a_o').value='';$('#a_r').value='';unitCh();rl();return 'Tersimpan ✓ ('+did.join(', ')+') untuk '+u.unit_id})})};
     function rl(){
       dayList();
-      recent($('#rc1'),'Input HM terakhir','hm_log?select=hm_id,log_date,unit_id,hm_start,hm_finish,fuel_liter,operator&order=hm_id.desc&limit=8',[['Tgl','log_date','d'],['Unit','unit_id'],['HM awal','hm_start','n'],['HM akhir','hm_finish','n'],['BBM','fuel_liter','n'],['Operator','operator']],'hm_id','hm_log');
-      recent($('#rc1k'),'Input KM terakhir','km_log?select=km_id,log_date,unit_id,km_start,km_end,fuel_liter&order=km_id.desc&limit=5',[['Tgl','log_date','d'],['Unit','unit_id'],['KM awal','km_start','n'],['KM akhir','km_end','n'],['BBM','fuel_liter','n']],'km_id','km_log')}
+      }
     rl();
   }
 
@@ -1386,7 +1400,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
      '<label>Tanggal<input type="date" id="a_d" value="'+today+'"></label><label>Shift<select id="a_sh">'+opt(['1','2'],'1')+'</select></label><label>Cari unit<input id="a_q" placeholder="ketik untuk menyaring"></label></div>'+
      (LAST===null?'<div class="hint er">Data terakhir belum bisa dibaca \u2013 jalankan pms_forms.sql terbaru di Supabase.</div>':'')+
      '<div class="scroll" style="max-height:60vh;margin-top:10px"><table class="bt" id="bt"></table></div>'+
-     '<div style="margin-top:14px"><button class="btn pri" id="bk_sv">Simpan semua</button> <span class="note" id="bk_n"></span></div><div class="fm" id="fm"></div></div><div id="rc1f"></div><div id="rc1d" class="scr"></div><div id="rc1dk"></div><div id="rc1"></div><div id="rc1k"></div>';
+     '<div style="margin-top:14px"><button class="btn pri" id="bk_sv">Simpan semua</button> <span class="note" id="bk_n"></span></div><div class="fm" id="fm"></div></div>';
     function table(){
       $('#bt').innerHTML='<tr><th>Unit</th><th>Model</th><th>Satuan</th><th class="h1">Awal (terakhir)</th><th class="h1">Tgl terakhir</th><th class="h2" style="min-width:130px">HM/KM akhir (isi)</th><th>Selisih</th><th class="h3" style="min-width:100px">BBM (L) (isi)</th>'+'</tr>'+
         list.map(function(u){var a=meterOf[u.unit_id];return'<tr data-un="'+esc(u.unit_id)+'" data-q="'+esc((u.unit_id+' '+(u.model||'')).toLowerCase())+'"><td><b>'+esc(u.unit_id)+'</b></td><td>'+esc(u.model||'')+'</td><td>'+esc(u.meter_type||'HM')+'</td><td class="n">'+NF(a)+'</td><td>'+D8(dateOf[u.unit_id])+'</td><td><input data-k="e" inputmode="'+(u.track_hm?'text':'decimal')+'" autocomplete="off"'+(u.track_hm?' placeholder="HM/KM  mis. 234/12567" title="Unit ini dicatat HM dan KM. Tulis HM/KM, contoh 234/12567. Hanya KM: 12567. Hanya HM: 234/"':'')+'></td><td class="n df"></td><td><input data-k="f" inputmode="decimal" autocomplete="off"></td>'+'</tr>'}).join('')}
@@ -1414,8 +1428,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     $('#a_d').addEventListener('change',function(){var d=val('a_d');if(d)dayList({d:d,y:d.slice(0,4),m:d.slice(5,7)})});
     function rl(){
       dayList();
-      recent($('#rc1'),'Input HM terakhir','hm_log?select=hm_id,log_date,unit_id,hm_start,hm_finish,fuel_liter,operator&order=hm_id.desc&limit=10',[['Tgl','log_date','d'],['Unit','unit_id'],['HM awal','hm_start','n'],['HM akhir','hm_finish','n'],['BBM','fuel_liter','n'],['Operator','operator']],'hm_id','hm_log');
-      recent($('#rc1k'),'Input KM terakhir','km_log?select=km_id,log_date,unit_id,km_start,km_end,fuel_liter&order=km_id.desc&limit=5',[['Tgl','log_date','d'],['Unit','unit_id'],['KM awal','km_start','n'],['KM akhir','km_end','n'],['BBM','fuel_liter','n']],'km_id','km_log')}
+      }
     rl();
   }
 
