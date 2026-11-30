@@ -73,7 +73,7 @@ html[data-theme=dark] .logo{background:transparent}
 #imsel{min-width:0;width:auto;padding:5px 8px;font-size:12px}
 @media(max-width:700px){.top{gap:8px;padding:10px 12px}#imsel{max-width:92px;font-size:11px;padding:5px 4px}.usr{display:none}html[data-img] .hero::before{opacity:.3}}
 @media(max-width:1000px){.r7{grid-template-columns:repeat(2,1fr)}}
-.menu{display:block!important}.sclose{display:block!important}@media(min-width:1001px){body.sc .side{display:none}}</style></head><body><div class="app"><aside class="side" id="side"><button class="sclose" id="sclose" aria-label="Close menu">&#10005; Close</button><div class="brand"><div class="logo" id="logo">LOGO</div></div><nav id="nav"></nav></aside>
+.menu{display:block!important}.sclose{display:none!important}@media(min-width:1001px){body.sc .side{display:none}}</style></head><body><div class="app"><aside class="side" id="side"><button class="sclose" id="sclose" aria-label="Close menu">&#10005; Close</button><div class="brand"><div class="logo" id="logo">LOGO</div></div><nav id="nav"></nav></aside>
 <div class="main"><div class="top"><button class="menu" id="mb">&#9776;</button><h1 id="ttl">Dashboard</h1><div class="sp"></div><button class="btn" id="th" title="Night mode">&#127769;</button><button class="btn" id="rf" title="Muat ulang data dari Supabase">&#8635; Refresh</button><button class="btn" id="lo" title="Keluar" onclick="PMS_LOGOUT()">Keluar</button><span class="usr">&#128276;</span></div><div class="wrap" id="hh"></div><div class="wrap" id="view"><div class="load">Loading&hellip;</div></div></div></div>
 <script>
 /* ===== Adapter Supabase untuk DASHBOARD PLANT =====
@@ -305,8 +305,8 @@ function calc_(D, Rb, Hb, lo, hi) {
     pas.push(Math.max(0, 1 - t / (i.h * days))); o.pa = pas[pas.length - 1];
     if (ev) { mttr.push(usm / ev); o.mttr = usm / ev; }
     var w = 0;
+    (Hb[u] || []).forEach(function (a) { if (a.d >= lo && a.d <= hi) w += a.w; });
     if (!i.km) {
-      w = 0; (Hb[u] || []).forEach(function (a) { if (a.d >= lo && a.d <= hi) w += a.w; });
       if (w + t > 0) { mas.push(w / (w + t)); o.ma = mas[mas.length - 1]; }
       if (i.h * days - t > 0) { uas.push(Math.min(1, w / (i.h * days - t))); o.ua = uas[uas.length - 1]; }
       mtbf.push(ev === 0 ? w : w / ev); o.mtbf = mtbf[mtbf.length - 1];
@@ -2157,8 +2157,10 @@ function pSheet(D){var q='',lim=300;
 
 var SCK='pms-sidebar-closed';function scSet(c){document.body.classList.toggle('sc',c);try{localStorage.setItem(SCK,c?'1':'0')}catch(e){}}
 try{if(localStorage.getItem(SCK)==='1'&&window.innerWidth>1000)document.body.classList.add('sc')}catch(e){}
-$('#mb').onclick=function(){if(window.innerWidth>1000)scSet(!document.body.classList.contains('sc'));else $('#side').classList.toggle('open')};
-$('#sclose').onclick=function(){if(window.innerWidth>1000)scSet(true);else $('#side').classList.remove('open')};
+var hovT=0;
+$('#mb').onmouseenter=function(){if(window.innerWidth<=1000)return;var t=Date.now();if(t-hovT<700)return;hovT=t;scSet(!document.body.classList.contains('sc'))};
+$('#mb').onclick=function(){if(window.innerWidth>1000){if(Date.now()-hovT<900)return;scSet(!document.body.classList.contains('sc'))}else $('#side').classList.toggle('open')};
+$('#sclose').onclick=function(){$('#side').classList.remove('open')};
 document.addEventListener('click',function(e){var s=$('#side');if(s.classList.contains('open')&&!s.contains(e.target)&&!$('#mb').contains(e.target))s.classList.remove('open')});
 window.PMS_BUST=function(){cache={}};$('#rf').onclick=function(){cache={};if(window.PMS_RESET)PMS_RESET();var a=document.querySelector('#nav a.on');go(page,a?a.textContent:'Dashboard')};
 
