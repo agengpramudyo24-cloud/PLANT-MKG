@@ -1078,6 +1078,25 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
   $('#view').innerHTML=CSS+'<div class="bar" style="margin-bottom:10px"><div class="seg" id="itabs"><button data-t="f1">Form 1 · Harian (HM/KM/BBM/P2H)</button><button data-t="f2">Form 2 · Breakdown / WO</button><button data-t="f3">Form 3 · Service &amp; Komponen</button><button data-t="f4">Form 4 · Aktivitas Mekanik</button><button data-t="dt">Data (tabel edit)</button><button data-t="hist">Riwayat perubahan</button><button data-t="gp">Plan Greasing</button><button data-t="cfg">Pengaturan HM/KM per hari</button></div></div><div id="ipw"><div id="ipg"></div><div id="gx" style="margin-top:14px"></div></div><datalist id="dl_m"></datalist><datalist id="dl_c"></datalist><datalist id="dl_t">'+TIMES.map(function(t){return'<option value="'+t+'">'}).join('')+'</datalist>';
   dlm();dlc();
   $('#itabs').onclick=function(e){var b=e.target.closest('button');if(b){st.tab=b.dataset.t;show()}};
+  /* pilih beberapa unit (dropdown dengan kotak centang) */
+  function msel(root,sel,cb){
+    root.style.cssText='position:relative;display:inline-block';
+    root.innerHTML='<button type="button" class="btn" data-b></button><div data-p style="display:none;position:absolute;z-index:40;top:100%;left:0;margin-top:4px;background:var(--card);border:1.5px solid #7d8aa3;border-radius:8px;padding:8px;min-width:250px;box-shadow:0 8px 22px rgba(20,35,63,.25)"><input data-q placeholder="Cari unit…" style="width:100%;margin-bottom:6px"><div data-l style="max-height:260px;overflow:auto"></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn sm" data-a>Pilih yang tampil</button><button type="button" class="btn sm" data-c>Kosongkan</button><button type="button" class="btn sm pri" data-o>Selesai</button></div></div>';
+    var b=root.querySelector('[data-b]'),pn=root.querySelector('[data-p]'),q=root.querySelector('[data-q]'),l=root.querySelector('[data-l]'),dirty=false;
+    function lab(){return sel.length?(sel.length===1?(uid.filter(function(x){return x.v===sel[0]})[0]||{l:sel[0]}).l:sel.length+' unit dipilih'):'Semua unit'}
+    function draw(){b.textContent=lab()+' ▾'}
+    function lst2(){var s=q.value.toLowerCase();l.innerHTML=uid.filter(function(x){return !s||(x.l+' '+x.v).toLowerCase().indexOf(s)>=0}).map(function(x){return'<label style="display:flex;gap:8px;align-items:center;padding:3px 4px;cursor:pointer;font-size:13px"><input type="checkbox" value="'+esc(x.v)+'"'+(sel.indexOf(x.v)>=0?' checked':'')+'> '+esc(x.l)+'</label>'}).join('')||'<div style="color:var(--mut);padding:6px">Tidak ada</div>'}
+    function close(){if(pn.style.display==='none')return;pn.style.display='none';if(dirty){dirty=false;cb(sel.slice())}}
+    b.onclick=function(){if(pn.style.display==='none'){pn.style.display='block';q.value='';lst2();q.focus()}else close()};
+    q.oninput=lst2;
+    q.onkeydown=function(e){e.stopPropagation();if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();close()}};
+    l.onchange=function(e){var c=e.target;if(c.type!=='checkbox')return;var i=sel.indexOf(c.value);if(c.checked&&i<0)sel.push(c.value);if(!c.checked&&i>=0)sel.splice(i,1);dirty=true;draw()};
+    root.querySelector('[data-a]').onclick=function(){[].forEach.call(l.querySelectorAll('input'),function(c){if(sel.indexOf(c.value)<0)sel.push(c.value)});dirty=true;draw();lst2()};
+    root.querySelector('[data-c]').onclick=function(){sel.length=0;dirty=true;draw();lst2()};
+    root.querySelector('[data-o]').onclick=close;
+    var od=function(e){if(!document.body.contains(root)){document.removeEventListener('mousedown',od);return}if(!root.contains(e.target))close()};document.addEventListener('mousedown',od);
+    draw();
+  }
   /* ================= TAB DATA : tabel yang bisa diedit seperti Excel ================= */
   var GCFG={
     hm:{label:'HM',t:'hm_log',id:'hm_id',dc:'log_date',uc:'unit_id',
@@ -1109,11 +1128,12 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
   GCFG.tyr={label:'Pasang ban',t:'tyre_fit_log',id:'fit_id',dc:'fit_date',uc:'unit_id',hint:'',
     cols:[['fit_date','Tgl pasang','d',108],['unit_id','Unit','u',108],['pos','Posisi','t',70],['fit_meter','Meter pasang','n',96],['tyre_brand','Merk','t',120],['life_target','Target umur','n',84],['remark','Keterangan','t',200]],
     neu:function(f){return{fit_date:f.d||today,unit_id:f.u||''}},chk:function(r){if(!r.unit_id)return'Unit wajib diisi';return''}};
-  var GS={tab:'hm',u:'',y:null,m:null,d:''};
+  var GS={tab:'hm',u:[],y:null,m:null,d:''};
   var FORMGRID={f1:['hm','km'],f2:['bd'],f3:['svc','grs','oil','tyr'],f4:['act']};
   function gridPage(){gridMount($('#ipg'),Object.keys(GCFG),false)}
   function gridMount(host,keys,emb){
     if(keys.indexOf(GS.tab)<0)GS.tab=keys[0];
+    function gu(){return GS.u.length===1?GS.u[0]:''}
     var BL=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'],Y=+today.slice(0,4);
     if(!GS.y){GS.y=String(Y);GS.m=today.slice(5,7)}
     var cfg=GCFG[GS.tab],rows=[],busy=false;
@@ -1121,16 +1141,16 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     var dlU='<datalist id="dl_gu">'+uid.map(function(x){return'<option value="'+esc(x.v)+'">'}).join('')+'</datalist><datalist id="dl_gc">'+lst('Act_Category').map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist><datalist id="dl_gs">'+lst('Act_Status').map(function(x){return'<option value="'+esc(x)+'">'}).join('')+'</datalist>';
     host.innerHTML='<div class="card"><div class="ct">'+(emb?'Tabel data \u2013 lihat &amp; koreksi seperti Excel':'Data \u2013 tabel yang bisa diedit seperti Excel')+'</div>'+
       '<div class="bar" style="gap:8px;flex-wrap:wrap;margin:0 0 8px"><div class="seg" id="g_tabs">'+keys.map(function(k){return'<button data-t="'+k+'" class="'+(k===GS.tab?'on':'')+'">'+GCFG[k].label+'</button>'}).join('')+'</div>'+
-      '<select id="gf_u"><option value="">Semua unit</option>'+uid.map(function(x){return'<option value="'+esc(x.v)+'"'+(x.v===GS.u?' selected':'')+'>'+esc(x.l)+'</option>'}).join('')+'</select>'+
+      '<span id="gf_u"></span>'+
       '<select id="gf_y"><option value="">Semua tahun</option>'+ys.map(function(x){return'<option'+(x===GS.y?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'+
       '<select id="gf_m"><option value="">Semua bulan</option>'+BL.map(function(x,i){var v=('0'+(i+1)).slice(-2);return'<option value="'+v+'"'+(v===GS.m?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'+
       '<input type="date" id="gf_d" value="'+(GS.d||'')+'"><button class="btn sm" id="gf_x">Reset</button></div>'+
       '<div class="bar" style="gap:8px;flex-wrap:wrap;margin:0 0 8px"><button class="btn" id="g_add">+ Tambah baris</button><button class="btn" id="g_del" style="color:#b3261e">Hapus baris terpilih</button><span style="flex:1"></span><span class="note" id="g_info" style="margin:0"></span><button class="btn" id="g_hist" title="Lihat siapa mengubah apa pada tabel ini, dan kembalikan">Riwayat perubahan</button><button class="btn" id="g_reload">Muat ulang</button><button class="btn" id="g_undo">Batalkan perubahan</button><button class="btn pri" id="g_save">Simpan semua</button></div>'+
       (cfg.hint?'<div class="note" style="margin:0 0 8px;color:#9a6700">'+esc(cfg.hint)+'</div>':'')+'<div class="scroll" style="max-height:62vh"><table class="rt" id="g_tb"></table></div><div class="fm" id="g_msg"></div></div>'+dlU;
     function msg(t,ok){var m=$('#g_msg');m.className='fm '+(ok?'ok':'er');m.textContent=t}
-    var ch=function(){GS.u=$('#gf_u').value;GS.y=$('#gf_y').value;GS.m=$('#gf_m').value;GS.d=$('#gf_d').value;if(GS.d){GS.y=GS.d.slice(0,4);GS.m=GS.d.slice(5,7)}if(dirtyN()&&!confirm('Ada perubahan yang belum disimpan. Pindah filter dan buang perubahan itu?')){gridMount(host,keys,emb);return}load()};
-    ['gf_u','gf_y','gf_m','gf_d'].forEach(function(i){$('#'+i).onchange=ch});
-    $('#gf_x').onclick=function(){GS.u='';GS.y=String(Y);GS.m=today.slice(5,7);GS.d='';gridMount(host,keys,emb)};
+    var ch=function(){GS.y=$('#gf_y').value;GS.m=$('#gf_m').value;GS.d=$('#gf_d').value;if(GS.d){GS.y=GS.d.slice(0,4);GS.m=GS.d.slice(5,7)}if(dirtyN()&&!confirm('Ada perubahan yang belum disimpan. Pindah filter dan buang perubahan itu?')){gridMount(host,keys,emb);return}load()};
+    ['gf_y','gf_m','gf_d'].forEach(function(i){$('#'+i).onchange=ch});msel($('#gf_u'),GS.u.slice(),function(a){GS.u=a;ch()});
+    $('#gf_x').onclick=function(){GS.u=[];GS.y=String(Y);GS.m=today.slice(5,7);GS.d='';gridMount(host,keys,emb)};
     $('#g_tabs').onclick=function(e){var b=e.target.closest('button');if(!b)return;if(dirtyN()&&!confirm('Ada perubahan yang belum disimpan. Pindah tab dan buang perubahan itu?'))return;GS.tab=b.dataset.t;gridMount(host,keys,emb)};
     function cv(v){return v==null?'':String(v)}
     function parseCell(type,v){v=String(v==null?'':v).trim();
@@ -1171,7 +1191,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
       if(ctl&&(K==='r'||K==='R')){stop();commit(t);if(ci>0){rows[r].cur[c]=rows[r].cur[cfg.cols[ci-1][0]];paint();focusCell(r,Math.min(nC-1,ci+1))}return}
       if(ctl&&(K===';'||K===':')){stop();var ty=t.dataset.ty;if(ty==='d'||ty==='h'){var d=new Date(Date.now()+8*3600000).toISOString();rows[r].cur[c]=ty==='d'?d.slice(0,10):d.slice(11,16);paint();focusCell(r,ci)}return}
       if(ctl&&(K==='s'||K==='S')){stop();if(commit(t))paint();$('#g_save').click();return}
-      if(ctl&&K==='Enter'){stop();commit(t);rows.splice(r+1,0,{isNew:true,cur:cfg.neu({u:GS.u,d:GS.d}),orig:{}});SEL=null;paint();focusCell(r+1,0);return}
+      if(ctl&&K==='Enter'){stop();commit(t);rows.splice(r+1,0,{isNew:true,cur:cfg.neu({u:gu(),d:GS.d}),orig:{}});SEL=null;paint();focusCell(r+1,0);return}
       if(ctl&&K==='Home'){mv(0,0);return}
       if(ctl&&K==='End'){mv(rows.length-1,nC-1);return}
       if(ctl||e.altKey)return;
@@ -1179,7 +1199,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
       if(K==='Delete'&&SEL&&SEL.c===c){stop();var a2=Math.min(SEL.r0,SEL.r1),b2=Math.max(SEL.r0,SEL.r1);for(var k=a2;k<=b2;k++)if(!rows[k].del)rows[k].cur[c]='';SEL=null;paint();focusCell(a2,ci);return}
       if(e.shiftKey&&(K==='ArrowDown'||K==='ArrowUp')){stop();if(!SEL||SEL.c!==c)SEL={c:c,r0:r,r1:r};SEL.r1=Math.max(0,Math.min(rows.length-1,SEL.r1+(K==='ArrowDown'?1:-1)));hl();return}
       if(K==='Enter'){if(e.shiftKey){mv(r-1,ci);return}
-        if(r===rows.length-1&&rows[r].isNew&&!rows[r].del){commit(t);rows.push({isNew:true,cur:cfg.neu({u:GS.u,d:GS.d}),orig:{}});paint();focusCell(r+1,ci);stop();return}
+        if(r===rows.length-1&&rows[r].isNew&&!rows[r].del){commit(t);rows.push({isNew:true,cur:cfg.neu({u:gu(),d:GS.d}),orig:{}});paint();focusCell(r+1,ci);stop();return}
         mv(r+1,ci);return}
       if(K==='Tab'){if(e.shiftKey){if(ci>0)mv(r,ci-1);else if(r>0)mv(r-1,nC-1);else return;return}
         if(ci<nC-1)mv(r,ci+1);else if(r<rows.length-1)mv(r+1,0);return}
@@ -1202,7 +1222,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
       tb.addEventListener('paste',function(e){var t=e.target;if(!t.dataset.r)return;var tx=(e.clipboardData||window.clipboardData).getData('text');if(!tx||(tx.indexOf('\t')<0&&tx.indexOf('\n')<0))return;e.preventDefault();
         var lines=tx.replace(/\r/g,'').split('\n');if(lines.length&&lines[lines.length-1]==='')lines.pop();var grid=lines.map(function(l){return l.split('\t')});
         var r0=+t.dataset.r,c0=cfg.cols.map(function(c){return c[0]}).indexOf(t.dataset.c);
-        var f={u:GS.u,d:GS.d};if(r0+grid.length>rows.length+200){msg('Terlalu banyak baris ditempel (maks 200).',false);return}
+        var f={u:gu(),d:GS.d};if(r0+grid.length>rows.length+200){msg('Terlalu banyak baris ditempel (maks 200).',false);return}
         grid.forEach(function(g,gi){var ri=r0+gi;while(ri>=rows.length)rows.push({isNew:true,cur:cfg.neu(f),orig:{}});g.forEach(function(v,gj){var c=cfg.cols[c0+gj];if(!c)return;var p=parseCell(c[2],v);rows[ri].cur[c[0]]=p.bad?v:(c[2]==='h'?(p.v?p.v.slice(0,5):''):(p.v==null?'':p.v))})});
         paint();msg('Ditempel '+grid.length+' baris \u00d7 '+grid[0].length+' kolom. Periksa sel merah/kuning, lalu Simpan semua.',true)});
       tb.addEventListener('change',function(e){var t=e.target;if(t.id==='g_all'){tb.querySelectorAll('input[data-s]').forEach(function(c){c.checked=t.checked})}});
@@ -1210,7 +1230,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     function sels(){return [].slice.call($('#g_tb').querySelectorAll('input[data-s]:checked')).map(function(c){return +c.dataset.s})}
     $('#g_reload').onclick=function(){if(dirtyN()&&!confirm('Buang perubahan yang belum disimpan dan muat ulang?'))return;load()};
     $('#g_hist').onclick=function(){if(dirtyN()&&!confirm('Ada perubahan yang belum disimpan. Buang perubahan itu dan buka riwayat?'))return;histMount(host,{tbl:cfg.t,u:GS.u,back:function(){gridMount(host,keys,emb)}})};
-    $('#g_add').onclick=function(){rows.unshift({isNew:true,cur:cfg.neu({u:GS.u,d:GS.d}),orig:{}});paint();var f=$('#g_tb').querySelector('input[data-r="0"][data-c="'+cfg.cols[0][0]+'"]');if(f)f.focus()};
+    $('#g_add').onclick=function(){rows.unshift({isNew:true,cur:cfg.neu({u:gu(),d:GS.d}),orig:{}});paint();var f=$('#g_tb').querySelector('input[data-r="0"][data-c="'+cfg.cols[0][0]+'"]');if(f)f.focus()};
     $('#g_del').onclick=function(){var s=sels();if(!s.length){msg('Centang baris yang mau dihapus dulu.',false);return}
       var ex=s.filter(function(i){return !rows[i].isNew}).length;if(ex&&!confirm('Tandai '+ex+' baris untuk dihapus? Baru terhapus permanen setelah Simpan semua.'))return;
       rows=rows.filter(function(r,i){if(s.indexOf(i)<0)return true;if(r.isNew)return false;r.del=true;return true});paint()};
@@ -1226,7 +1246,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
         window.PMS_BUST&&window.PMS_BUST();busy=false;load('Tersimpan \u2713 '+up.length+' diubah, '+nw.length+' ditambah, '+dl.length+' dihapus')},function(er){busy=false;paint();msg('Gagal menyimpan: '+er.message+' (sebagian mungkin sudah tersimpan, muat ulang untuk melihat kondisi terakhir)',false)})};
     function load(okMsg){
       var f='';if(GS.d)f='&'+cfg.dc+'=eq.'+GS.d;else if(GS.y&&GS.m){var last=new Date(Date.UTC(+GS.y,+GS.m,0)).getUTCDate();f='&'+cfg.dc+'=gte.'+GS.y+'-'+GS.m+'-01&'+cfg.dc+'=lte.'+GS.y+'-'+GS.m+'-'+('0'+last).slice(-2)}else if(GS.y)f='&'+cfg.dc+'=gte.'+GS.y+'-01-01&'+cfg.dc+'=lte.'+GS.y+'-12-31';
-      if(GS.u)f+='&'+cfg.uc+'=eq.'+encodeURIComponent(GS.u);
+      if(GS.u.length)f+='&'+cfg.uc+'=in.('+GS.u.map(encodeURIComponent).join(',')+')';
       var sel=[cfg.id].concat(cfg.cols.map(function(c){return c[0]})).join(',');
       msg('Memuat\u2026',true);
       R('GET',cfg.t+'?select='+sel+'&order='+cfg.dc+'.desc,'+cfg.uc+'.asc,'+cfg.id+'.desc&limit=300'+f).then(function(r){
@@ -1240,12 +1260,12 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
   var HLAB={hm_log:'HM',km_log:'KM',activity_log:'Aktivitas mekanik',breakdown_report:'Breakdown harian',breakdown_delay:'Delay breakdown',breakdown_manpower:'Mekanik breakdown',service_log:'Service',greasing_log:'Greasing',oil_sampling:'Oil sampling',tyre_fit_log:'Pasang ban',greasing_plan:'Plan greasing',units:'Master unit',settings:'Pengaturan'};
   var HGEN=['month_no','working_hrs','fuel_ratio','aging_days','repair_hrs','is_tyre','tyre_issue','data_check','result_tat_days','hours'];
   function histMount(host,o){
-    var H={tbl:o.tbl||'',op:'',u:o.u||'',by:'',from:'',to:''},rows=[];
+    var H={tbl:o.tbl||'',op:'',u:(o.u||[]).slice(),by:'',from:'',to:''},rows=[];
     host.innerHTML='<div class="card"><div class="ct">Riwayat perubahan</div>'+
       '<div class="bar" style="gap:8px;flex-wrap:wrap;margin:0 0 8px">'+(o.back?'<button class="btn" id="h_back">← Kembali ke tabel</button>':'')+
       '<select id="h_t"><option value="">Semua tabel</option>'+Object.keys(HLAB).map(function(k){return'<option value="'+k+'"'+(k===H.tbl?' selected':'')+'>'+HLAB[k]+'</option>'}).join('')+'</select>'+
       '<select id="h_o"><option value="">Semua aksi</option><option value="INSERT">Tambah</option><option value="UPDATE">Ubah</option><option value="DELETE">Hapus</option></select>'+
-      '<select id="h_u"><option value="">Semua unit</option>'+uid.map(function(x){return'<option value="'+esc(x.v)+'"'+(x.v===H.u?' selected':'')+'>'+esc(x.l)+'</option>'}).join('')+'</select>'+
+      '<span id="h_u"></span>'+
       '<input id="h_b" placeholder="Oleh (email)" style="width:150px"><input type="date" id="h_f" title="Dari tanggal"><input type="date" id="h_e" title="Sampai tanggal"><button class="btn pri" id="h_go">Cari</button><span class="note" id="h_n" style="margin:0"></span></div>'+
       '<div class="scroll" style="max-height:66vh"><table class="rt" id="h_tb"></table></div><div class="fm" id="h_m"></div></div>';
     var msg=function(t,ok){var m=$('#h_m');m.className='fm '+(ok?'ok':'er');m.textContent=t};
@@ -1263,12 +1283,12 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
         (rows.map(function(r,i){var col=r.op==='INSERT'?'#1b7f3b':r.op==='DELETE'?'#b3261e':'#9a6700';
           return'<tr><td>'+esc(dt(r.at))+'</td><td>'+esc(r.by_email||'–')+'</td><td>'+esc(HLAB[r.tbl]||r.tbl)+'</td><td style="color:'+col+';font-weight:700">'+(r.op==='INSERT'?'Tambah':r.op==='DELETE'?'Hapus':'Ubah')+'</td><td>'+esc(r.unit||'')+'</td><td style="color:var(--mut)">'+esc(Object.keys(r.pk).map(function(k){return k+' '+r.pk[k]}).join(', '))+'</td><td style="white-space:normal;min-width:240px;max-width:520px">'+summ(r)+'</td><td><button class="btn sm" data-h="'+i+'">'+(r.op==='INSERT'?'Batalkan tambah':'Kembalikan')+'</button></td></tr>'}).join('')||'<tr><td colspan="8" style="color:var(--mut)">Belum ada catatan untuk filter ini.</td></tr>')}
     function load(okMsg){
-      var f='';if(H.tbl)f+='&tbl=eq.'+H.tbl;if(H.op)f+='&op=eq.'+H.op;if(H.u)f+='&unit=eq.'+encodeURIComponent(H.u);if(H.by)f+='&by_email=ilike.'+encodeURIComponent('*'+H.by+'*');
+      var f='';if(H.tbl)f+='&tbl=eq.'+H.tbl;if(H.op)f+='&op=eq.'+H.op;if(H.u.length)f+='&unit=in.('+H.u.map(encodeURIComponent).join(',')+')';if(H.by)f+='&by_email=ilike.'+encodeURIComponent('*'+H.by+'*');
       if(H.from)f+='&at=gte.'+encodeURIComponent(H.from+'T00:00:00+08:00');if(H.to)f+='&at=lte.'+encodeURIComponent(H.to+'T23:59:59+08:00');
       msg('Memuat…',true);
       R('GET','audit_log?select=*&order=at.desc,id.desc&limit=200'+f).then(function(r){rows=r;paint();msg(okMsg||'',true)},function(er){msg('Gagal memuat riwayat: '+er.message+(/audit_log/.test(er.message)?' – jalankan pms_audit.sql di Supabase.':''),false)})}
-    function go(){H.tbl=$('#h_t').value;H.op=$('#h_o').value;H.u=$('#h_u').value;H.by=$('#h_b').value.trim();H.from=$('#h_f').value;H.to=$('#h_e').value;load()}
-    $('#h_go').onclick=go;['h_t','h_o','h_u','h_f','h_e'].forEach(function(i){$('#'+i).onchange=go});$('#h_b').onkeydown=function(e){if(e.key==='Enter')go()};
+    function go(){H.tbl=$('#h_t').value;H.op=$('#h_o').value;H.by=$('#h_b').value.trim();H.from=$('#h_f').value;H.to=$('#h_e').value;load()}
+    $('#h_go').onclick=go;msel($('#h_u'),H.u.slice(),function(a){H.u=a;load()});['h_t','h_o','h_f','h_e'].forEach(function(i){$('#'+i).onchange=go});$('#h_b').onkeydown=function(e){if(e.key==='Enter')go()};
     $('#h_tb').onclick=function(e){var b=e.target.closest('button[data-h]');if(!b)return;var r=rows[+b.dataset.h],pkq=Object.keys(r.pk).map(function(k){return k+'=eq.'+encodeURIComponent(r.pk[k])}).join('&'),nm=(HLAB[r.tbl]||r.tbl)+' '+Object.keys(r.pk).map(function(k){return r.pk[k]}).join('/');
       var job;
       if(r.op==='UPDATE'){var bd={};(r.changed||[]).forEach(function(k){bd[k]=r.old_row[k]});if(!confirm('Kembalikan '+nm+' ke nilai lama?\n\n'+(r.changed||[]).map(function(k){return k+': '+fv(r.new_row[k])+' → '+fv(r.old_row[k])}).join('\n')))return;job=RW('PATCH',r.tbl+'?'+pkq,bd)}
@@ -1402,22 +1422,37 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
      '<div class="scroll" style="max-height:60vh;margin-top:10px"><table class="bt" id="bt"></table></div>'+
      '<div style="margin-top:14px"><button class="btn pri" id="bk_sv">Simpan semua</button> <span class="note" id="bk_n"></span></div><div class="fm" id="fm"></div></div>';
     function table(){
-      $('#bt').innerHTML='<tr><th>Unit</th><th>Model</th><th>Satuan</th><th class="h1">Awal (terakhir)</th><th class="h1">Tgl terakhir</th><th class="h2" style="min-width:130px">HM/KM akhir (isi)</th><th>Selisih</th><th class="h3" style="min-width:100px">BBM (L) (isi)</th>'+'</tr>'+
-        list.map(function(u){var a=meterOf[u.unit_id];return'<tr data-un="'+esc(u.unit_id)+'" data-q="'+esc((u.unit_id+' '+(u.model||'')).toLowerCase())+'"><td><b>'+esc(u.unit_id)+'</b></td><td>'+esc(u.model||'')+'</td><td>'+esc(u.meter_type||'HM')+'</td><td class="n">'+NF(a)+'</td><td>'+D8(dateOf[u.unit_id])+'</td><td><input data-k="e" inputmode="'+(u.track_hm?'text':'decimal')+'" autocomplete="off"'+(u.track_hm?' placeholder="HM/KM  mis. 234/12567" title="Unit ini dicatat HM dan KM. Tulis HM/KM, contoh 234/12567. Hanya KM: 12567. Hanya HM: 234/"':'')+'></td><td class="n df"></td><td><input data-k="f" inputmode="decimal" autocomplete="off"></td>'+'</tr>'}).join('')}
+      $('#bt').innerHTML='<tr><th>Unit</th><th>Model</th><th>Satuan</th><th class="h1">Awal (terakhir)</th><th class="h1">Tgl terakhir</th><th class="h2" style="min-width:130px">HM/KM akhir (isi)</th><th>Selisih</th><th class="h3" style="min-width:100px">BBM (L) (isi)</th><th class="h3" style="min-width:130px">Operator (isi)</th>'+'</tr>'+
+        list.map(function(u){var a=meterOf[u.unit_id];return'<tr data-un="'+esc(u.unit_id)+'" data-q="'+esc((u.unit_id+' '+(u.model||'')).toLowerCase())+'"><td><b>'+esc(u.unit_id)+'</b></td><td>'+esc(u.model||'')+'</td><td>'+esc(u.meter_type||'HM')+'</td><td class="n">'+NF(a)+'</td><td>'+D8(dateOf[u.unit_id])+'</td><td><input data-k="e" inputmode="'+(u.track_hm?'text':'decimal')+'" autocomplete="off"'+(u.track_hm?' placeholder="HM/KM  mis. 234/12567" title="Unit ini dicatat HM dan KM. Tulis HM/KM, contoh 234/12567. Hanya KM: 12567. Hanya HM: 234/"':'')+'></td><td class="n df"></td><td><input data-k="f" inputmode="decimal" autocomplete="off"></td><td><input data-k="o" autocomplete="off" style="text-transform:uppercase"></td>'+'</tr>'}).join('')}
     table();loadHm();
     $('#a_q').oninput=function(){var q=this.value.toLowerCase();document.querySelectorAll('#bt tr[data-un]').forEach(function(r){r.style.display=!q||r.dataset.q.indexOf(q)>=0?'':'none'})};
     $('#bt').oninput=function(e){var i=e.target;if(i.dataset.k!=='e')return;var tr=i.closest('tr'),u=byU[tr.dataset.un],a=meterOf[u.unit_id],e_=hk(i.value,u).e,c=tr.querySelector('.df');
       if(e_==null||a==null){c.textContent='';c.style.color='';return}var d=e_-a,days=Math.max(1,Math.round((new Date(val('a_d'))-new Date(dateOf[u.unit_id]))/864e5)||1),lim=u.meter_type==='KM'?1e9:24*days;
       c.textContent=NF(d);c.style.color=d<0?'var(--red)':d>lim?'#c9810a':'var(--green)';c.title=d<0?'Akhir lebih kecil dari awal':d>lim?'Selisih lebih dari '+lim+' jam sejak data terakhir – cek angkanya':''};
+    (function(){var SB=null;
+      function vis(){return [].filter.call(document.querySelectorAll('#bt tr[data-un]'),function(r){return r.style.display!=='none'})}
+      function cl(r,k){return r&&r.querySelector('[data-k='+k+']')}
+      function hlb(){[].forEach.call(document.querySelectorAll('#bt td[data-sel]'),function(td){td.removeAttribute('data-sel');td.style.boxShadow=''});if(!SB)return;var rs=vis(),a=Math.min(SB.r0,SB.r1),b=Math.max(SB.r0,SB.r1);for(var i=a;i<=b;i++){var el=cl(rs[i],SB.k);if(el){el.parentNode.setAttribute('data-sel','1');el.parentNode.style.boxShadow='inset 0 0 0 2px #2563eb'}}}
+      function setv(el,v){el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}));var kk=$('#bt').onkeyup;if(kk)kk()}
+      function fo(el){if(el){el.focus();try{el.select()}catch(x){}}}
+      $('#bt').addEventListener('keydown',function(e){var t=e.target,k=t.dataset&&t.dataset.k;if(!k)return;var rs=vis(),r=rs.indexOf(t.closest('tr')),ctl=e.ctrlKey||e.metaKey;
+        if(ctl&&(e.key==='d'||e.key==='D')){e.preventDefault();e.stopPropagation();
+          if(SB&&SB.k===k&&SB.r0!==SB.r1){var a=Math.min(SB.r0,SB.r1),b=Math.max(SB.r0,SB.r1),src=cl(rs[a],k).value;for(var i=a+1;i<=b;i++)setv(cl(rs[i],k),src);SB=null;hlb();fo(cl(rs[b],k))}
+          else if(r>0){setv(t,cl(rs[r-1],k).value);fo(cl(rs[r+1],k))}return}
+        if(e.shiftKey&&!ctl&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();e.stopPropagation();if(!SB||SB.k!==k)SB={k:k,r0:r,r1:r};SB.r1=Math.max(0,Math.min(rs.length-1,SB.r1+(e.key==='ArrowDown'?1:-1)));hlb();return}
+        if(e.key==='Delete'&&SB&&SB.k===k){e.preventDefault();var a2=Math.min(SB.r0,SB.r1),b2=Math.max(SB.r0,SB.r1);for(var j=a2;j<=b2;j++)setv(cl(rs[j],k),'');SB=null;hlb();return}
+        if(SB&&!e.shiftKey&&!ctl&&['ArrowDown','ArrowUp','Enter','Tab'].indexOf(e.key)>=0){SB=null;hlb()}
+      });
+    })();
     $('#bt').onkeyup=function(){var n=0;document.querySelectorAll('#bt input[data-k=e]').forEach(function(i){if(i.value.trim())n++});$('#bk_n').textContent=n+' unit terisi'};
     $('#bk_sv').onclick=function(){run(this,function(){
       var d=val('a_d');if(!d)throw new Error('Isi tanggal.');var hm=[],km=[],err=[],names=[];
-      document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){var u=byU[tr.dataset.un],ei=tr.querySelector('[data-k=e]'),fi=tr.querySelector('[data-k=f]'),pk=hk(ei.value,u),e=pk.e,f=num(fi.value);if(pk.bad){err.push(u.unit_id+': format salah \u2013 tulis HM/KM, contoh 234/12567');return}
+      document.querySelectorAll('#bt tr[data-un]').forEach(function(tr){var u=byU[tr.dataset.un],ei=tr.querySelector('[data-k=e]'),fi=tr.querySelector('[data-k=f]'),oi=tr.querySelector('[data-k=o]'),op=oi&&oi.value.trim()?oi.value.trim().toUpperCase():null,pk=hk(ei.value,u),e=pk.e,f=num(fi.value);if(pk.bad){err.push(u.unit_id+': format salah \u2013 tulis HM/KM, contoh 234/12567');return}
         var h=pk.h;
-        if(h!=null){var hs=hmOf[u.unit_id];if(hs==null)hs=h;if(h<hs){err.push(u.unit_id+': HM akhir ('+h+') lebih kecil dari HM awal ('+hs+')');return}if(h-hs>24*3){err.push(u.unit_id+': HM naik '+(h-hs)+' jam \u2013 cek angkanya');return}hm.push({log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:hs,hm_finish:h,fuel_liter:null})}
+        if(h!=null){var hs=hmOf[u.unit_id];if(hs==null)hs=h;if(h<hs){err.push(u.unit_id+': HM akhir ('+h+') lebih kecil dari HM awal ('+hs+')');return}if(h-hs>24*3){err.push(u.unit_id+': HM naik '+(h-hs)+' jam \u2013 cek angkanya');return}hm.push({log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:hs,hm_finish:h,fuel_liter:null,operator:op})}
         if(e==null&&f==null)return;if(e==null){err.push(u.unit_id+': isi HM/KM akhir');return}
         var s=meterOf[u.unit_id];if(s==null)s=e;if(e<s){err.push(u.unit_id+': akhir ('+e+') lebih kecil dari awal ('+s+')');return}
-        if(u.meter_type==='KM')km.push({log_date:d,unit_id:u.unit_id,km_start:s,km_end:e,fuel_liter:f});else hm.push({log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:s,hm_finish:e,fuel_liter:f})});
+        if(u.meter_type==='KM')km.push({log_date:d,unit_id:u.unit_id,km_start:s,km_end:e,fuel_liter:f});else hm.push({log_date:d,shift:+val('a_sh'),unit_id:u.unit_id,hm_start:s,hm_finish:e,fuel_liter:f,operator:op})});
       if(err.length)throw new Error(err.slice(0,4).join(' | ')+(err.length>4?' … (+'+(err.length-4)+')':''));
       if(!hm.length&&!km.length)throw new Error('Belum ada unit yang diisi.');
       var jobs=[];if(hm.length)jobs.push(R('POST','hm_log',hm));if(km.length)jobs.push(R('POST','km_log',km));
