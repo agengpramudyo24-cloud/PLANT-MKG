@@ -767,7 +767,7 @@ var DB=null;           // cache: nama sheet -> array baris (nilai mentah)
 var loading=null;
 
 /* ---------- UI login ---------- */
-var LOGO='https://drive.google.com/thumbnail?id=1lLBnl5WUdgagiaDEi3fSxzCEpMmQZz6g&sz=w512';
+var LOGO='https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/MKG_Favicon_128x128%283%29.png';
 function ui(msg){
   return new Promise(function(ok){
     var m=document.getElementById('sbgate');
@@ -775,11 +775,11 @@ function ui(msg){
       var st=document.createElement('style');st.id='sbgate-css';
       st.textContent=
 '#sbgate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Segoe UI",system-ui,sans-serif;overflow:auto;'+
-'background:linear-gradient(180deg,rgba(8,23,34,.55),rgba(8,23,34,.35) 50%,rgba(8,23,34,.6)),url("https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/refs/heads/main/images.jfif") center/cover no-repeat fixed #0f2a3d}'+
+'background:linear-gradient(180deg,rgba(8,23,34,.55),rgba(8,23,34,.35) 50%,rgba(8,23,34,.6)),url("https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/WhatsApp%20Image%202026-12-01%20at%2018.47.11.jpeg") center/cover no-repeat fixed #0f2a3d}'+
 '#sbgate .gt{position:absolute;left:0;right:0;width:100%;bottom:0;height:34vh;pointer-events:none;opacity:.95}'+
 '#sbgate .gs{position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(135deg,#7dd3fc 0 16px,#0f2a3d 16px 32px)}'+
 '#sbgate .gl{position:absolute;left:18px;top:24px;display:flex;align-items:center;gap:10px;color:#e6f4fb}'+
-'#sbgate .gl img{height:38px;width:auto;max-width:120px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}'+
+'#sbgate .gl img{height:84px;width:auto;max-width:220px;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}'+
 '#sbgate .gl b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;line-height:1.2}#sbgate .gl small{display:block;font-weight:400;letter-spacing:.06em;color:#9cc3d8;font-size:11px;text-transform:none}'+
 '#sbgate form{position:relative;z-index:2;width:100%;max-width:380px;background:rgba(11,31,46,.92);color:#e6f4fb;border:1px solid #2c5a76;border-top:4px solid #38bdf8;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
 '#sbgate h3{margin:0 0 2px;font-size:22px;letter-spacing:.02em}#sbgate .sub{font-size:13px;color:#9cc3d8;margin-bottom:16px}'+
@@ -793,7 +793,7 @@ function ui(msg){
       m=document.createElement('div');m.id='sbgate';document.body.appendChild(m)}
     var terrain='';
     m.innerHTML='<div class="gs"></div>'+terrain+
-      '<div class="gl"><img src="'+LOGO+'" alt="MKG" onerror="this.style.display=\'none\'"><b>MKG</b></div>'+
+      '<div class="gl"><img src="'+LOGO+'" alt="MKG" onerror="this.style.display=\'none\'"></div>'+
       '<form autocomplete="on"><h3>Masuk</h3><div class="sub">Dashboard Plant &amp; Equipment</div>'+
       (msg?'<div class="er">'+msg+'</div>':'')+
       '<label>Email</label><input name="email" type="email" autocomplete="username" required value="'+(C.email||'')+'">'+
