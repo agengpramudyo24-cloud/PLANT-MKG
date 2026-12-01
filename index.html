@@ -226,6 +226,7 @@ function load_() {
   var hm = table_('HM_Log'), H = [];
   var hu = col_(hm, 'Unit', 'HM_Log'), hd = col_(hm, 'Date', 'HM_Log'), hw = col_(hm, 'Working_Hrs', 'HM_Log');
   hm.v.forEach(function (r) { var u = str_(r[hu]); if (u) H.push({ u: u, d: iso_(r[hd]), w: num_(r[hw]) }); });
+  var hmSeen = {}; H.forEach(function (x) { hmSeen[x.u] = 1; }); Object.keys(U).forEach(function (u) { if (U[u].km && hmSeen[u]) U[u].km = false; U[u].kmhm = true; });
 
   // calendar weeks
   var cal = table_('Calendar'), wk = {};
@@ -306,7 +307,7 @@ function calc_(D, Rb, Hb, lo, hi) {
     if (ev) { mttr.push(usm / ev); o.mttr = usm / ev; }
     var w = 0;
     (Hb[u] || []).forEach(function (a) { if (a.d >= lo && a.d <= hi) w += a.w; });
-    if (!i.km) {
+    if (!i.km && !(i.kmhm && w === 0)) {
       if (w + t > 0) { mas.push(w / (w + t)); o.ma = mas[mas.length - 1]; }
       if (i.h * days - t > 0) { uas.push(Math.min(1, w / (i.h * days - t))); o.ua = uas[uas.length - 1]; }
       mtbf.push(ev === 0 ? w : w / ev); o.mtbf = mtbf[mtbf.length - 1];
