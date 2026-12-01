@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DASHBOARD PLANT</title>
-<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/MKG_Favicon_128x128%283%29.png">
-<link rel="shortcut icon" type="image/png" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/MKG_Favicon_128x128%283%29.png">
-<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/MKG_Favicon_128x128%283%29.png">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png">
+<link rel="shortcut icon" type="image/png" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -105,7 +105,7 @@ var VIEWABLE = ['Unit_Master', 'HM_Log', 'INPUT_DBR', 'Greasing_Log', 'Greasing_
 /* ---------- web app entry ---------- */
 // Favicon (128x128 PNG) - separate Drive file from the sidebar logo in Index.html.
 // Preferred: direct .png link (Apps Script reads the image type from the file extension).
-var FAVICON_URL = 'https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/MKG_Favicon_128x128%283%29.png';
+var FAVICON_URL = 'https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png';
 var FAVICON_ID = '1rzzTnVdYtq73sC7vMZpUgVPQCBbG0nJb';
 function doGet() {
   var out = HtmlService.createTemplateFromFile('Index').evaluate()
@@ -767,7 +767,7 @@ var DB=null;           // cache: nama sheet -> array baris (nilai mentah)
 var loading=null;
 
 /* ---------- UI login ---------- */
-var LOGO='https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/MKG_Favicon_128x128%283%29.png';
+var LOGO='https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png';
 function ui(msg){
   return new Promise(function(ok){
     var m=document.getElementById('sbgate');
@@ -781,10 +781,10 @@ function ui(msg){
 '#sbgate .gl{position:absolute;left:18px;top:24px;display:flex;align-items:center;gap:10px;color:#e6f4fb}'+
 '#sbgate .hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}#sbgate .hd .sub{margin:0}#sbgate .hd img{height:120px;width:auto;max-width:150px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 8px rgba(0,0,0,.45))}#sbgate h3{margin-bottom:4px}'+
 '#sbgate .gl b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;line-height:1.2}#sbgate .gl small{display:block;font-weight:400;letter-spacing:.06em;color:#9cc3d8;font-size:11px;text-transform:none}'+
-'#sbgate form{position:relative;z-index:2;width:100%;max-width:420px;background:rgba(11,31,46,.92);color:#e6f4fb;border:1px solid #2c5a76;border-top:4px solid #38bdf8;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
+'#sbgate form{position:relative;z-index:2;width:100%;max-width:420px;background:linear-gradient(145deg,rgba(7,52,84,.94) 0%,rgba(10,100,138,.93) 55%,rgba(14,138,163,.92) 100%);color:#e6f4fb;border:1px solid rgba(125,211,252,.35);border-top:4px solid #7dd3fc;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
 '#sbgate h3{margin:0 0 2px;font-size:22px;letter-spacing:.02em}#sbgate .sub{font-size:13px;color:#9cc3d8;margin-bottom:16px}'+
 '#sbgate label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#b5d8ea;margin-bottom:4px}'+
-'#sbgate input{width:100%;box-sizing:border-box;padding:11px 12px;margin-bottom:14px;background:#08171f;color:#f2fbff;border:1px solid #2f627f;border-radius:8px;font-size:15px;outline:0}'+
+'#sbgate input{width:100%;box-sizing:border-box;padding:11px 12px;margin-bottom:14px;background:rgba(4,30,48,.6);color:#f2fbff;border:1px solid rgba(125,211,252,.4);border-radius:8px;font-size:15px;outline:0}'+
 '#sbgate input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.28)}'+
 '#sbgate button{width:100%;padding:12px;border:0;border-radius:8px;background:linear-gradient(180deg,#7dd3fc,#0ea5e9);color:#04202e;font-weight:800;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;font-size:14px}'+
 '#sbgate button:hover{filter:brightness(1.08)}#sbgate button:disabled{opacity:.6;cursor:wait}'+
