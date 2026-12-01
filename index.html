@@ -73,7 +73,7 @@ html[data-theme=dark] .logo{background:transparent}
 #imsel{min-width:0;width:auto;padding:5px 8px;font-size:12px}
 @media(max-width:700px){.top{gap:8px;padding:10px 12px}#imsel{max-width:92px;font-size:11px;padding:5px 4px}.usr{display:none}html[data-img] .hero::before{opacity:.3}}
 @media(max-width:1000px){.r7{grid-template-columns:repeat(2,1fr)}}
-.menu{display:block!important}.sclose{display:none!important}@media(min-width:1001px){body.sc .side{display:none}}</style></head><body><div class="app"><aside class="side" id="side"><button class="sclose" id="sclose" aria-label="Close menu">&#10005; Close</button><div class="brand"><div class="logo" id="logo">LOGO</div></div><nav id="nav"></nav></aside>
+.menu{display:block!important}.sclose{display:none!important}@media(min-width:1001px){body.sc .side{display:none}}.logo.has{min-height:84px}.logo.has img{max-height:96px!important}.gcol{display:flex;flex-direction:column;gap:12px;min-width:0}.gcol>.card{margin:0}.psl{max-height:300px;overflow:auto;padding:4px 2px 6px}.psl li{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;background:var(--card);border-bottom:1px solid var(--line);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s ease,border-color .25s ease;will-change:transform}.psl li:hover{transform:translateY(-4px);box-shadow:0 10px 22px rgba(20,60,100,.18);border-color:var(--acc)}</style></head><body><div class="app"><aside class="side" id="side"><button class="sclose" id="sclose" aria-label="Close menu">&#10005; Close</button><div class="brand"><div class="logo" id="logo">LOGO</div></div><nav id="nav"></nav></aside>
 <div class="main"><div class="top"><button class="menu" id="mb">&#9776;</button><h1 id="ttl">Dashboard</h1><div class="sp"></div><button class="btn" id="th" title="Night mode">&#127769;</button><button class="btn" id="rf" title="Muat ulang data dari Supabase">&#8635; Refresh</button><button class="btn" id="lo" title="Keluar" onclick="PMS_LOGOUT()">Keluar</button><span class="usr">&#128276;</span></div><div class="wrap" id="hh"></div><div class="wrap" id="view"><div class="load">Loading&hellip;</div></div></div></div>
 <script>
 /* ===== Adapter Supabase untuk DASHBOARD PLANT =====
@@ -779,9 +779,9 @@ function ui(msg){
 '#sbgate .gt{position:absolute;left:0;right:0;width:100%;bottom:0;height:34vh;pointer-events:none;opacity:.95}'+
 '#sbgate .gs{position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(135deg,#7dd3fc 0 16px,#0f2a3d 16px 32px)}'+
 '#sbgate .gl{position:absolute;left:18px;top:24px;display:flex;align-items:center;gap:10px;color:#e6f4fb}'+
-'#sbgate .gl img{height:84px;width:auto;max-width:220px;object-fit:contain;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}'+
+'#sbgate .hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}#sbgate .hd .sub{margin:0}#sbgate .hd img{height:92px;width:auto;max-width:130px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 8px rgba(0,0,0,.45))}#sbgate h3{margin-bottom:4px}'+
 '#sbgate .gl b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;line-height:1.2}#sbgate .gl small{display:block;font-weight:400;letter-spacing:.06em;color:#9cc3d8;font-size:11px;text-transform:none}'+
-'#sbgate form{position:relative;z-index:2;width:100%;max-width:380px;background:rgba(11,31,46,.92);color:#e6f4fb;border:1px solid #2c5a76;border-top:4px solid #38bdf8;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
+'#sbgate form{position:relative;z-index:2;width:100%;max-width:420px;background:rgba(11,31,46,.92);color:#e6f4fb;border:1px solid #2c5a76;border-top:4px solid #38bdf8;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
 '#sbgate h3{margin:0 0 2px;font-size:22px;letter-spacing:.02em}#sbgate .sub{font-size:13px;color:#9cc3d8;margin-bottom:16px}'+
 '#sbgate label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#b5d8ea;margin-bottom:4px}'+
 '#sbgate input{width:100%;box-sizing:border-box;padding:11px 12px;margin-bottom:14px;background:#08171f;color:#f2fbff;border:1px solid #2f627f;border-radius:8px;font-size:15px;outline:0}'+
@@ -793,8 +793,7 @@ function ui(msg){
       m=document.createElement('div');m.id='sbgate';document.body.appendChild(m)}
     var terrain='';
     m.innerHTML='<div class="gs"></div>'+terrain+
-      '<div class="gl"><img src="'+LOGO+'" alt="MKG" onerror="this.style.display=\'none\'"></div>'+
-      '<form autocomplete="on"><h3>Masuk</h3><div class="sub">Dashboard Plant &amp; Equipment</div>'+
+      '<form autocomplete="on"><div class="hd"><div><h3>Masuk</h3><div class="sub">Dashboard Plant &amp; Equipment</div></div><img src="'+LOGO+'" alt="" onerror="this.style.display=\'none\'"></div>'+
       (msg?'<div class="er">'+msg+'</div>':'')+
       '<label>Email</label><input name="email" type="email" autocomplete="username" required value="'+(C.email||'')+'">'+
       '<label>Password</label><input name="pw" type="password" autocomplete="current-password" required>'+
@@ -907,8 +906,18 @@ window.PMS_BACKEND=function(fn,arg){
     return PMS_QUERY('v_service_status','unit_id.asc').then(function(S){res.pm=pmFrom(S);return res},function(){return res});
   });
 };
-})();
 
+/* favicon: potong ruang kosong di tepi logo supaya tampil lebih besar di tab */
+(function(){try{var im=new Image();im.crossOrigin='anonymous';im.onload=function(){try{
+ var w=im.naturalWidth,h=im.naturalHeight,c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0);
+ var d=x.getImageData(0,0,w,h).data,x0=w,y0=h,x1=0,y1=0;
+ for(var j=0;j<h;j++)for(var i=0;i<w;i++){if(d[(j*w+i)*4+3]>20){if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j}}
+ if(x1<=x0||y1<=y0)return;var cw=x1-x0+1,ch=y1-y0+1,S=256,k=Math.min(S/cw,S/ch),o=document.createElement('canvas');o.width=o.height=S;
+ o.getContext('2d').drawImage(c,x0,y0,cw,ch,(S-cw*k)/2,(S-ch*k)/2,cw*k,ch*k);
+ var u=o.toDataURL('image/png');document.querySelectorAll('link[rel~=icon]').forEach(function(l){l.remove()});
+ var l=document.createElement('link');l.rel='icon';l.type='image/png';l.href=u;document.head.appendChild(l)}catch(e){}};
+ im.src=LOGO}catch(e){}})();
+})();
 /* ===== Halaman "Service Schedule & Achievement" (pengganti Preventive Maintenance) ===== */
 (function(){
 var BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],BS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
@@ -1823,9 +1832,9 @@ function wireBar(st,draw,get){var L=function(){return st.mode=='D'?get.days:st.m
 function pDash(D){var st={mode:'M',per:null},usel=[];
  $('#view').innerHTML=hero('DASHBOARD PLANT','Monitor • Maintain • Maximize Performance',D.asof)+barHtml()+'<div class="r5" id="r1"></div><div class="r5" id="r2"></div>'+
  '<div class="card" style="margin-bottom:12px"><div class="ct">PA &amp; MA by Category<span class="leg"><span><i style="background:var(--blue)"></i>PA</span><span><i style="background:var(--green)"></i>MA</span><span>Bars scaled 50–100% • KM units (e.g. SARANA): PA &amp; MTTR only</span></span></div><div class="scroll" style="max-height:none"><table id="tg"></table></div></div>'+
- '<div class="g3"><div class="card"><div class="ct">PA &amp; MA Trend<span class="leg"><span><i style="background:var(--blue)"></i>PA</span><span><i style="background:var(--green)"></i>MA</span></span></div><div id="c1"></div></div>'+
+ '<div class="g3"><div class="gcol"><div class="card"><div class="ct">PA &amp; MA Trend<span class="leg"><span><i style="background:var(--blue)"></i>PA</span><span><i style="background:var(--green)"></i>MA</span></span></div><div id="c1"></div></div>'+'<div class="card"><div class="ct">Unit Plan Service<a style="color:var(--acc);font-size:12px;font-weight:600;cursor:pointer" id="vp">View all →</a></div><ul class="info psl" id="psl"></ul></div></div>'+
  '<div class="card"><div class="ct">Total Delay by Type<span class="seg sm" id="dm"><button data-m="t" class="on">Type</button><button data-m="c">Code</button></span></div><div id="c2"></div></div>'+
- '<div class="card"><div class="ct">Key Information<a style="color:var(--acc);font-size:12px;font-weight:600;cursor:pointer" id="va">View all →</a></div><ul class="info" id="inf"></ul></div></div>'+
+ '<div class="card"><div class="ct">Backlog Units<a style="color:var(--acc);font-size:12px;font-weight:600;cursor:pointer" id="va">View all →</a></div><ul class="info" id="inf"></ul></div></div>'+
  '<div class="g2e"><div class="card"><div class="ct">Top 10 Units by Downtime<details id="dd" style="position:relative;font-weight:400"><summary id="ds" style="list-style:none;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:4px 10px;font-size:12px;min-width:190px"></summary><div id="dl" style="position:absolute;right:0;top:30px;z-index:9;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 18px rgba(30,40,60,.18);width:250px;max-height:290px;overflow:auto;padding:6px"></div></details></div><div id="ud"></div><table id="t1"></table></div><div class="card"><div class="ct">Top 10 Breakdown Components</div><table id="t2"></table></div></div>';
  $('#va').onclick=function(){go('backlog','Backlog Monitoring')};$('#dm').onclick=function(e){var b=e.target.closest('button');if(b){st.dm=b.dataset.m;Array.prototype.forEach.call(this.children,function(x){x.className=x==b?'on':''});draw()}};
  var sel=wireBar(st,function(){draw()},D);var L=function(){return st.mode=='D'?D.days:st.mode=='W'?D.weeks:D.months};
@@ -1847,7 +1856,7 @@ function pDash(D){var st={mode:'M',per:null},usel=[];
   $('#r2').innerHTML=defs.map(function(d){var r=prev&&st.mode!='Y'?dl(cur[d[1]],prev[d[1]],d[3],d[4]):['selected period','var(--mut)'];return card(d[0]+' – All Units',d[2](cur[d[1]]),r[0],d[5],r[1])}).join('');
   var full=st.mode=='Y'?D.months:l,si0=st.mode=='Y'?D.months.length-1:i,wn=st.mode=='D'?14:st.mode=='W'?12:99,a0=Math.max(0,si0-wn+1),src=full.slice(a0,si0+1),labs=src.map(function(x){return x.k}),si=si0-a0;
   $('#c1').innerHTML=line([{c:'var(--blue)',v:src.map(function(x){return x.pa})},{c:'var(--green)',v:src.map(function(x){return x.ma})}],labs,si);var dlo=(st.dm=='c'?cur.dl.c:cur.dl.t)||{};$('#c2').innerHTML=pie(Object.keys(dlo).map(function(k){return{k:k,v:dlo[k]}}).sort(function(a,b){return b.v-a.v}),'h');
-  $('#inf').innerHTML=((D.pm&&D.pm.items)||[]).map(function(x){return'<li><span class="dot" style="background:'+(x.s=='Overdue'?'var(--red)':'var(--amber)')+'"></span>PM '+esc(x.u)+' – '+esc(x.t)+' ('+x.s+')<span class="t">'+(x.rem==null?'':x.rem<0?Math.abs(x.rem)+' over':x.rem+' left')+'</span></li>'}).join('')+'<li><span class="dot" style="background:var(--red)"></span>Units still down: '+D.bd+'<span class="t">backlog</span></li>'+D.info.slice(0,5).map(function(b){return'<li><span class="dot" style="background:'+(b[2]=='In Progress'?'var(--blue)':'var(--amber)')+'"></span>'+esc(b[0])+' – '+esc(b[1])+' ('+esc(b[2])+')<span class="t">'+b[3]+' days</span></li>'}).join('');
+  $('#vp').onclick=function(){go('pm','Preventive Maintenance')};$('#psl').innerHTML=((D.pm&&D.pm.items)||[]).map(function(x){return'<li><span class="dot" style="background:'+(x.s=='Overdue'?'var(--red)':'var(--amber)')+'"></span>PM '+esc(x.u)+' – '+esc(x.t)+' ('+x.s+')<span class="t">'+(x.rem==null?'':x.rem<0?Math.abs(x.rem)+' over':x.rem+' left')+'</span></li>'}).join('')||'<li style="color:var(--mut)">Tidak ada unit jatuh tempo service</li>';$('#inf').innerHTML='<li><span class="dot" style="background:var(--red)"></span>Units still down: '+D.bd+'<span class="t">backlog</span></li>'+D.info.slice(0,5).map(function(b){return'<li><span class="dot" style="background:'+(b[2]=='In Progress'?'var(--blue)':'var(--amber)')+'"></span>'+esc(b[0])+' – '+esc(b[1])+' ('+esc(b[2])+')<span class="t">'+b[3]+' days</span></li>'}).join('');
   var gb=function(v,c){return v==null?'<span style="color:var(--mut)">–</span>':'<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:var(--grid);border-radius:5px;height:10px"><div style="width:'+Math.max(0,Math.min(100,(v-.5)/.5*100))+'%;height:10px;border-radius:5px;background:'+c+'"></div></div><b style="width:52px;text-align:right">'+(v*100).toFixed(1)+'%</b></div>'};
   $('#tg').innerHTML='<tr><th>Category</th><th class="n">Units</th><th class="n">Working Hrs</th><th style="width:27%">PA</th><th style="width:27%">MA</th><th class="n">UA</th><th class="n">MTBF (hrs)</th><th class="n">MTTR (hrs)</th></tr>'+Object.keys(cur.g).map(function(g){var k=cur.g[g];return'<tr><td><b>'+esc(g)+'</b></td><td class="n">'+k.n+'</td><td class="n">'+(k.w==null?'–':n(k.w))+'</td><td>'+gb(k.pa,'var(--blue)')+'</td><td>'+gb(k.ma,'var(--green)')+'</td><td class="n">'+pc(k.ua)+'</td><td class="n">'+hh(k.mtbf)+'</td><td class="n">'+hh(k.mttr)+'</td></tr>'}).join('');
   var tb=function(a,c,k){var W=k=='Unit';return'<tr><th>No</th><th>'+k+'</th><th></th><th class="n">Events</th><th class="n">Hours</th>'+(W?'<th class="n">Working Hrs</th>':'')+'<th class="n">%</th></tr>'+(a.length?a.map(function(r,j){return'<tr><td>'+(j+1)+'</td><td>'+esc(r[0])+'</td><td style="width:30%"><div class="bb" style="width:'+r[1]/a[0][1]*100+'%;background:'+c+'"></div></td><td class="n"><b>'+r[3]+'×</b></td><td class="n">'+n(r[1])+'</td>'+(W?'<td class="n">'+n(r[4])+'</td>':'')+'<td class="n">'+(r[2]*100).toFixed(1)+'%</td></tr>'}).join(''):'<tr><td colspan="7" style="color:var(--mut)">No breakdown in this period</td></tr>')};
