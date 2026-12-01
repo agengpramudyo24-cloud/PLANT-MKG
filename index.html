@@ -759,28 +759,48 @@ return {apiActivity:apiActivity,apiAsof_:apiAsof_,apiBacklog:apiBacklog,apiCompF
 var LS='pms-sb';
 function cfg(){try{return JSON.parse(localStorage.getItem(LS)||'{}')}catch(e){return {}}}
 function save(o){try{localStorage.setItem(LS,JSON.stringify(o))}catch(e){}}
-var C=Object.assign({url:'',key:'',access:'',refresh:'',email:''},window.PMS_CONFIG||{},cfg());
+/* >>> ISI DUA BARIS INI dengan Project URL & anon (public) key Supabase Anda <<< */
+var SB_URL='https://yjvlkelkdxdhjefbzdlf.supabase.co';
+var SB_KEY='sb_publishable_5gObZCkWf8iFLp9fjHmc1w_FCxYh6bn';
+var C=Object.assign({url:'',key:'',access:'',refresh:'',email:''},cfg(),{url:SB_URL.replace(/\/+$/,''),key:SB_KEY},window.PMS_CONFIG||{});
 var DB=null;           // cache: nama sheet -> array baris (nilai mentah)
 var loading=null;
 
 /* ---------- UI login ---------- */
+var LOGO='https://drive.google.com/thumbnail?id=1lLBnl5WUdgagiaDEi3fSxzCEpMmQZz6g&sz=w512';
 function ui(msg){
   return new Promise(function(ok){
     var m=document.getElementById('sbgate');
-    if(!m){m=document.createElement('div');m.id='sbgate';
-      m.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(10,20,40,.72);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif';
-      document.body.appendChild(m)}
-    m.innerHTML='<form style="background:#fff;color:#14213d;border-radius:14px;padding:22px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.4)">'+
-      '<h3 style="margin:0 0 4px">Masuk Dashboard Plant</h3><div style="font-size:13px;color:#666;margin-bottom:12px">Data dibaca dari Supabase.</div>'+
-      (msg?'<div style="background:#fde8e8;color:#9b1c1c;padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:10px">'+msg+'</div>':'')+
-      (C.url&&C.key?'':'<label style="font-size:12px">Project URL</label><input name="url" placeholder="https://xxxx.supabase.co" style="width:100%;box-sizing:border-box;padding:9px;margin:3px 0 10px;border:1px solid #ccd;border-radius:8px"><label style="font-size:12px">Anon (public) key</label><input name="key" placeholder="eyJ..." style="width:100%;box-sizing:border-box;padding:9px;margin:3px 0 10px;border:1px solid #ccd;border-radius:8px">')+
-      '<label style="font-size:12px">Email</label><input name="email" type="email" required value="'+(C.email||'')+'" style="width:100%;box-sizing:border-box;padding:9px;margin:3px 0 10px;border:1px solid #ccd;border-radius:8px">'+
-      '<label style="font-size:12px">Password</label><input name="pw" type="password" required style="width:100%;box-sizing:border-box;padding:9px;margin:3px 0 14px;border:1px solid #ccd;border-radius:8px">'+
-      '<button style="width:100%;padding:10px;border:0;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:600;cursor:pointer">Masuk</button></form>';
-    var f=m.firstChild; f.onsubmit=function(e){e.preventDefault();
-      var g=function(n){return f.elements[n]?f.elements[n].value.trim():''};
-      if(g('url'))C.url=g('url').replace(/\/+$/,''); if(g('key'))C.key=g('key');
-      C.email=g('email'); ok(g('pw'))}
+    if(!m){
+      var st=document.createElement('style');st.id='sbgate-css';
+      st.textContent=
+'#sbgate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Segoe UI",system-ui,sans-serif;overflow:auto;'+
+'background:linear-gradient(180deg,rgba(8,23,34,.55),rgba(8,23,34,.35) 50%,rgba(8,23,34,.6)),url("https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/refs/heads/main/images.jfif") center/cover no-repeat fixed #0f2a3d}'+
+'#sbgate .gt{position:absolute;left:0;right:0;width:100%;bottom:0;height:34vh;pointer-events:none;opacity:.95}'+
+'#sbgate .gs{position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(135deg,#7dd3fc 0 16px,#0f2a3d 16px 32px)}'+
+'#sbgate .gl{position:absolute;left:18px;top:24px;display:flex;align-items:center;gap:10px;color:#e6f4fb}'+
+'#sbgate .gl img{height:38px;width:auto;max-width:120px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}'+
+'#sbgate .gl b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;line-height:1.2}#sbgate .gl small{display:block;font-weight:400;letter-spacing:.06em;color:#9cc3d8;font-size:11px;text-transform:none}'+
+'#sbgate form{position:relative;z-index:2;width:100%;max-width:380px;background:rgba(11,31,46,.92);color:#e6f4fb;border:1px solid #2c5a76;border-top:4px solid #38bdf8;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
+'#sbgate h3{margin:0 0 2px;font-size:22px;letter-spacing:.02em}#sbgate .sub{font-size:13px;color:#9cc3d8;margin-bottom:16px}'+
+'#sbgate label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#b5d8ea;margin-bottom:4px}'+
+'#sbgate input{width:100%;box-sizing:border-box;padding:11px 12px;margin-bottom:14px;background:#08171f;color:#f2fbff;border:1px solid #2f627f;border-radius:8px;font-size:15px;outline:0}'+
+'#sbgate input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.28)}'+
+'#sbgate button{width:100%;padding:12px;border:0;border-radius:8px;background:linear-gradient(180deg,#7dd3fc,#0ea5e9);color:#04202e;font-weight:800;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;font-size:14px}'+
+'#sbgate button:hover{filter:brightness(1.08)}#sbgate button:disabled{opacity:.6;cursor:wait}'+
+'#sbgate .er{background:#3a1713;border:1px solid #7f2a1f;color:#ffb4a5;padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:12px}';
+      document.head.appendChild(st);
+      m=document.createElement('div');m.id='sbgate';document.body.appendChild(m)}
+    var terrain='';
+    m.innerHTML='<div class="gs"></div>'+terrain+
+      '<div class="gl"><img src="'+LOGO+'" alt="MKG" onerror="this.style.display=\'none\'"><b>MKG</b></div>'+
+      '<form autocomplete="on"><h3>Masuk</h3><div class="sub">Dashboard Plant &amp; Equipment</div>'+
+      (msg?'<div class="er">'+msg+'</div>':'')+
+      '<label>Email</label><input name="email" type="email" autocomplete="username" required value="'+(C.email||'')+'">'+
+      '<label>Password</label><input name="pw" type="password" autocomplete="current-password" required>'+
+      '<button>Masuk</button></form>';
+    var f=m.querySelector('form'); f.onsubmit=function(e){e.preventDefault();
+      C.email=f.elements['email'].value.trim(); f.querySelector('button').disabled=true; ok(f.elements['pw'].value)}
   });
 }
 function hideUi(){var m=document.getElementById('sbgate');if(m)m.remove()}
