@@ -860,8 +860,8 @@ function rest(method,path,body,retry){
     if(r.status===401&&!retry)return recover().then(function(){return rest(method,path,body,1)});
     return r.text().then(function(t){if(!r.ok){var m=t;try{var j=JSON.parse(t);m=j.message||j.hint||t;if(j.details)m+=' ('+j.details+')'}catch(e){}throw new Error(m)}return t?JSON.parse(t):[]})});
 }
-window.PMS_ROLE=null;window.PMS_EDITOR=false;var roleP=null;
-function loadRole(){if(!roleP)roleP=rest('GET','user_roles?select=role').then(function(r){PMS_ROLE=(r[0]&&r[0].role)||'viewer'},function(){PMS_ROLE='viewer'}).then(function(){PMS_EDITOR=PMS_ROLE==='admin_plant'||PMS_ROLE==='planner';if(window.buildNav){buildNav();var a=document.querySelector('#nav a[data-p="'+(window.page||'dash')+'"]');if(a)a.className='on'}});return roleP}
+window.PMS_ROLE=null;window.PMS_EDITOR=false;window.PMS_MECH=false;var roleP=null;
+function loadRole(){if(!roleP)roleP=rest('GET','user_roles?select=role').then(function(r){PMS_ROLE=(r[0]&&r[0].role)||'viewer'},function(){PMS_ROLE='viewer'}).then(function(){PMS_EDITOR=PMS_ROLE==='admin_plant'||PMS_ROLE==='planner';PMS_MECH=PMS_ROLE==='mechanic';if(window.buildNav){buildNav();var a=document.querySelector('#nav a[data-p="'+(window.page||'dash')+'"]');if(a)a.className='on'}});return roleP}
 window.PMS_REST=function(method,path,body){return rest(method,path,body).then(function(x){if(method!=='GET'){PMS_RESET();if(window.PMS_BUST)PMS_BUST()}return x})};
 
 /* ---------- Pengganti SpreadsheetApp / Utilities ---------- */
@@ -1114,7 +1114,7 @@ var CSS='<style>.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(1
  '.seg button{border-width:1.5px}</style>';
 
 window.inputPage=function(){
-  if(!window.PMS_EDITOR){$('#view').innerHTML='<div class="card" style="padding:18px">Halaman ini hanya untuk Admin Plant dan Planner.</div>';return Promise.resolve()}
+  if(!window.PMS_EDITOR&&!window.PMS_MECH){$('#view').innerHTML='<div class="card" style="padding:18px">Halaman ini hanya untuk Admin Plant, Planner, dan Mekanik.</div>';return Promise.resolve()}
   $('#view').innerHTML='<div class="card" style="padding:18px;color:var(--mut)">Memuat form…</div>';
   return Promise.all([
     R('GET','units?select=unit_id,model,group_name,meter_type,hours_per_day,meter_per_day,service_interval,service_visible,status,track_hm,service_pattern&order=sort_order.asc').catch(function(){return R('GET','units?select=unit_id,model,group_name,meter_type,hours_per_day,meter_per_day,service_interval,service_visible,status,service_pattern&order=sort_order.asc')}),
@@ -1131,7 +1131,7 @@ window.inputPage=function(){
 };
 
 function draw(U,MECH,RC,COMP,RL,LAST,BDC){
-  var today=iso(new Date()),st={tab:'f1',pre:null};
+  var today=iso(new Date()),st={tab:(window.PMS_MECH&&!window.PMS_EDITOR)?'f4':'f1',pre:null};
   function hk(str,u){str=String(str||'').trim();var n2=function(v){v=String(v==null?'':v).trim();if(v==='')return null;var x=num(v);return(x==null||isNaN(x)||!/^[0-9.,]+$/.test(v))?NaN:x};
     if(!u.track_hm||str.indexOf('/')<0){var x=n2(str);return{h:null,e:isNaN(x)?null:x,bad:str.indexOf('/')>=0}}
     var a=str.split('/'),h=n2(a[0]),k=n2(a[1]);return{h:isNaN(h)?null:h,e:isNaN(k)?null:k,bad:a.length>2||isNaN(h)||isNaN(k)}}
@@ -1150,6 +1150,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
   var byU={};U.forEach(function(u){byU[u.unit_id]=u});
   $('#view').innerHTML=CSS+'<div class="bar" style="margin-bottom:10px"><div class="seg" id="itabs"><button data-t="f1">Form 1 · Harian (HM/KM/BBM/P2H)</button><button data-t="f2">Form 2 · Breakdown / WO</button><button data-t="f3">Form 3 · Service &amp; Komponen</button><button data-t="f4">Form 4 · Aktivitas Mekanik</button><button data-t="dt">Data (tabel edit)</button><button data-t="hist">Riwayat perubahan</button><button data-t="gp">Plan Greasing</button><button data-t="cfg">Pengaturan HM/KM per hari</button></div></div><div id="ipw"><div id="ipg"></div><div id="gx" style="margin-top:14px"></div></div><datalist id="dl_m"></datalist><datalist id="dl_c"></datalist><datalist id="dl_t">'+TIMES.map(function(t){return'<option value="'+t+'">'}).join('')+'</datalist>';
   dlm();dlc();
+  var MECHONLY=window.PMS_MECH&&!window.PMS_EDITOR;if(MECHONLY)Array.prototype.forEach.call(document.querySelectorAll('#itabs button'),function(b){if(b.dataset.t!=='f4')b.remove()});
   $('#itabs').onclick=function(e){var b=e.target.closest('button');if(b){st.tab=b.dataset.t;show()}};
   /* pilih beberapa unit (dropdown dengan kotak centang) */
   function msel(root,sel,cb){
@@ -1371,7 +1372,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     load();
   }
 
-  function show(){window._gxReload=null;document.querySelectorAll('#itabs button').forEach(function(b){b.className=b.dataset.t===st.tab?'on':''});({f1:f1w,f2:f2,f3:f3,f4:f4,dt:gridPage,hist:function(){histMount($('#ipg'),{})},cfg:cfg,gp:gp})[st.tab]();var gx=$('#gx');gx.innerHTML='';if(FORMGRID[st.tab])gridMount(gx,FORMGRID[st.tab],true)}
+  function show(){window._gxReload=null;document.querySelectorAll('#itabs button').forEach(function(b){b.className=b.dataset.t===st.tab?'on':''});({f1:f1w,f2:f2,f3:f3,f4:f4,dt:gridPage,hist:function(){histMount($('#ipg'),{})},cfg:cfg,gp:gp})[st.tab]();var gx=$('#gx');gx.innerHTML='';if(FORMGRID[st.tab]&&!MECHONLY)gridMount(gx,FORMGRID[st.tab],true)}
 
   /* ---- util form ---- */
   function msg(t,ok){var m=$('#fm');if(m){m.className='fm '+(ok?'ok':'er');m.textContent=t}}
@@ -1572,7 +1573,7 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
      '<label>Jenis downtime<select id="b_dt">'+opt(dt,'USM')+'</select></label><label class="w2">Komponen failure (pilih / ketik baru)<input id="b_cp" list="dl_c" autocomplete="off" placeholder="pilih atau ketik komponen baru"></label>'+
      '<label class="w3">Problem<textarea id="b_pb">'+esc(pre.problem||'')+'</textarea></label><label class="w3">Tindakan / progress<textarea id="b_ac"></textarea></label>'+
      '<label>Status unit<select id="b_js">'+opt(['BD','RFU'],'BD')+'</select></label><label>Mulai kerja<input id="b_ws" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Selesai kerja<input id="b_wf" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Unit RFU (jam)<input id="b_ft" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label>'+
-     '<label>No. WO / MOL<input id="b_mol"></label><label>No. PR<input id="b_pr"></label></div><div class="hint">Status BD: jam selesai otomatis 17:00 (hari kerja habis) supaya downtime hari itu terhitung di Pareto dan PA/MA.</div>'+
+     '<label>No. WO / MOL<input id="b_mol"></label><label>No. PR<input id="b_pr"></label></div><div class="hint">Mulai &amp; Selesai kerja + nama mekanik yang diisi akan otomatis masuk Daily Activity (Form 4) dengan nomor WO. Status BD: jam selesai otomatis 17:00 (hari kerja habis) supaya downtime hari itu terhitung di Pareto dan PA/MA.</div>'+
      '<div class="fs"><h4>Mekanik yang mengerjakan</h4><div class="fg">'+mrow(1)+mrow(2)+mrow(3)+mrow(4)+'</div></div>'+
      '<div class="fs"><h4>Delay (opsional)</h4><div class="fg"><label class="w2">Kode delay<select id="b_dl">'+opt(dl,'','— tidak ada —')+'</select></label><label>Lama delay (jam)<input id="b_dh" inputmode="decimal"></label></div></div>'+
      '<div class="fs"><h4>Khusus ban (opsional)</h4><div class="fg"><label>Posisi ban<input id="b_tp" placeholder="mis. FL, RR1"></label><label>Merk ban<input id="b_tb"></label></div></div>'+
@@ -1587,7 +1588,11 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
         [1,2,3,4].forEach(function(i){if(val('m'+i))jobs.push({bd_id:id,slot:++k,mechanic:val('m'+i)})});
         var p=[];if(jobs.length)p.push(R('POST','breakdown_manpower',jobs));
         if(val('b_dl')&&num(val('b_dh'))>0)p.push(R('POST','breakdown_delay',[{bd_id:id,delay_code:val('b_dl'),hours:num(val('b_dh'))}]));
-        return Promise.all(p).then(function(){['b_pb','b_ac','b_bt','b_ws','b_wf','b_ft','b_mol','b_pr','b_tp','b_tb','b_dh'].forEach(function(i){$('#'+i).value=''});rl();return 'Tersimpan ✓ (BD #'+id+' '+row.unit_id+')'})})})};
+        var mechs=[1,2,3,4].map(function(i){return val('m'+i)}).filter(Boolean),ws=tm(val('b_ws')),wf=tm(val('b_wf')),isT=!!row.tyre_pos||/\b(ban|tyre|tire)\b/i.test((row.component_1||'')+' '+(row.problem||'')),extra='';
+        if(mechs.length&&ws&&wf){p.push(R('GET','v_work_orders?select=wo_no&unit_id=eq.'+encodeURIComponent(row.unit_id)+'&order=first_report.desc&limit=1').catch(function(){return[]}).then(function(w){
+          var ref=(w[0]&&w[0].wo_no)||row.mol_no||null;return R('POST','activity_log',mechs.map(function(m){return{act_date:row.report_date,shift:row.shift,mechanic:m,unit:row.unit_id,category:isT?'Tyre Service':'Breakdown Repair',description:row.problem+(row.action_progress?' \u2013 '+row.action_progress:''),start_time:ws,finish_time:wf,status:js==='RFU'?'Done':'In Progress',ref_no:ref}}))}));extra=' + '+mechs.length+' baris Daily Activity'}
+        else if(mechs.length)extra=' (isi Mulai & Selesai kerja bila ingin otomatis masuk Daily Activity)';
+        return Promise.all(p).then(function(){['b_pb','b_ac','b_bt','b_ws','b_wf','b_ft','b_mol','b_pr','b_tp','b_tb','b_dh'].forEach(function(i){$('#'+i).value=''});rl();return 'Tersimpan ✓ (BD #'+id+' '+row.unit_id+')'+extra})})})};
 
     /* ---- Breakdown terbuka per kejadian: Tutup (RFU) / Lanjutkan ke hari ini ---- */
     function addD(d,n){var x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
@@ -1684,10 +1689,16 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
      '<label class="w2">Alasan bila beda dari rencana<input id="s_rs"></label><label class="w2">Catatan<input id="s_rm"></label><label>Mulai<input id="s_t1" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Selesai<input id="s_t2" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label></div></div>'+
      '<div class="fs"><label class="tg"><input type="checkbox" id="g_on"> <b>Greasing</b></label><div class="fg" id="g_f"><label>Area / titik<input id="g_pa" value="ALL POINT"></label><label>Jenis grease<input id="g_gt" value="STATES"></label><label>Jumlah (kg)<input id="g_q" inputmode="decimal"></label><label>Downtime (jam)<input id="g_dt" inputmode="decimal" value="0"></label><label>Mulai<input id="g_t1" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Selesai<input id="g_t2" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><div class="hint" style="grid-column:1/-1">Greasing otomatis tercatat juga di Daily Activity mekanik (kategori Greasing). Jam mulai/selesai boleh kosong: dicatat 0,5 jam.</div></div></div>'+
      '<div class="fs"><label class="tg"><input type="checkbox" id="o_on"> <b>Oil sampling (ambil sampel)</b></label><div class="fg" id="o_f"><label>Kompartemen<select id="o_c">'+opt(oc,'Engine')+'</select></label><label>Umur oli (HM/KM)<input id="o_om" inputmode="decimal"></label><label>Lab<input id="o_lab"></label></div></div>'+
-     '<div class="fs"><label class="tg"><input type="checkbox" id="t_on"> <b>Tyre</b></label><div class="fg" id="t_f"><label>Tindakan<select id="t_a">'+opt(['Cek tyre (update tanggal cek)','Pasang / ganti ban'],'Cek tyre (update tanggal cek)')+'</select></label><label>Posisi ban<input id="t_p" placeholder="mis. FL, RR1"></label><label>Merk<input id="t_b"></label><label>Target umur ban<input id="t_l" inputmode="decimal"></label></div></div>'+
+     '<div class="fs"><label class="tg"><input type="checkbox" id="t_on"> <b>Tyre</b></label><div class="fg" id="t_f"><label>Tindakan<select id="t_a">'+opt(['Cek tyre (update tanggal cek)','Pasang / ganti ban'],'Cek tyre (update tanggal cek)')+'</select></label><label>Posisi ban<input id="t_p" placeholder="mis. FL, RR1"></label><label>Merk<input id="t_b"></label><label>Target umur ban<input id="t_l" inputmode="decimal"></label><label>Mulai<input id="t_t1" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Selesai<input id="t_t2" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><div class="hint" id="t_h" style="grid-column:1/-1">Pasang / ganti ban otomatis tercatat juga di Daily Activity (kategori Tyre Service) dan terhubung ke WO ban yang masih terbuka. Jam boleh kosong: dicatat 1 jam.</div></div></div>'+
      '<div style="margin-top:14px"><button class="btn pri" id="c_sv">Simpan</button></div><div class="fm" id="fm"></div></div><div id="rc3"></div><div id="rc3g"></div><div id="rc3o"></div><div id="rc3t"></div>';
     ['s','g','o','t'].forEach(function(k){var f=$('#'+k+'_f'),c=$('#'+k+'_on');var t=function(){f.style.opacity=c.checked?1:.4;f.style.pointerEvents=c.checked?'':'none'};c.onchange=t;t()});
-    var cur=null;
+    var cur=null,tWO=null;
+    $('#c_u').addEventListener('change',function(){tWO=null;var u=val('c_u'),h=$('#t_h');if(!u)return;
+      R('GET','breakdown_report?select=bd_id,tyre_pos,tyre_brand,component_1,problem,report_date&unit_id=eq.'+encodeURIComponent(u)+'&job_status=eq.BD&order=bd_id.desc&limit=1').then(function(b){
+        var x=b[0];if(!x)return;var isT=!!x.tyre_pos||/\b(ban|tyre|tire)\b/i.test((x.component_1||'')+' '+(x.problem||''));if(!isT)return;
+        return R('GET','v_work_orders?select=wo_no&unit_id=eq.'+encodeURIComponent(u)+'&is_open=eq.true&limit=1').then(function(w){tWO=w[0]&&w[0].wo_no||null;
+          if(!val('t_p')&&x.tyre_pos)$('#t_p').value=x.tyre_pos;if(!val('t_b')&&x.tyre_brand)$('#t_b').value=x.tyre_brand;
+          h.textContent='Ada breakdown ban terbuka'+(tWO?' ('+tWO+')':'')+': '+(x.problem||'')+'. Posisi & merk diisi dari Form 2. Bila ban sudah diganti: centang Tyre, pilih "Pasang / ganti ban". Jangan lupa tutup WO lewat RFU di Form 2.'})}).catch(function(){})});
     $('#c_u').onchange=function(){var u=byU[val('c_u')];cur=u||null;if(!u)return;
       $('#s_ps').innerHTML=opt(u.meter_type==='KM'?['KM 1','KM 2','KM 3','KM 4']:['PS 1','PS 2','PS 3','PS 4'],'','\u2014');
       $('#c_h').textContent='Membaca jadwal service…';
@@ -1708,7 +1719,9 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
         var g1=tm(val('g_t1')),g2=tm(val('g_t2'));jobs.push(R('POST','activity_log',[{act_date:d,shift:+val('c_sh'),mechanic:m,unit:u.unit_id,category:'Greasing',description:'Greasing '+(txt(val('g_pa'))||'')+(num(val('g_q'))!=null?' ('+num(val('g_q'))+' kg)':''),start_time:g1,finish_time:g2,hours_manual:(g1&&g2)?null:0.5,status:'Done'}]));did.push('greasing')}
       if($('#o_on').checked){jobs.push(R('POST','oil_sampling',[{sample_date:d,unit_id:u.unit_id,compartment:val('o_c'),unit_meter:mt,oil_meter:num(val('o_om')),lab:txt(val('o_lab'))}]));did.push('oil sampling')}
       if($('#t_on').checked){if(val('t_a').indexOf('Pasang')===0){if(!txt(val('t_p')))throw new Error('Isi posisi ban.');if(mt==null)throw new Error('Isi meter unit saat ini.');
-          jobs.push(R('POST','tyre_fit_log',[{fit_date:d,unit_id:u.unit_id,pos:txt(val('t_p')),fit_meter:mt,tyre_brand:txt(val('t_b')),life_target:num(val('t_l'))}]));did.push('pasang ban')}
+          if(!m)throw new Error('Pilih mekanik untuk pemasangan ban.');var y1=tm(val('t_t1')),y2=tm(val('t_t2'));
+          jobs.push(R('POST','tyre_fit_log',[{fit_date:d,unit_id:u.unit_id,pos:txt(val('t_p')),fit_meter:mt,tyre_brand:txt(val('t_b')),life_target:num(val('t_l'))}]));
+          jobs.push(R('POST','activity_log',[{act_date:d,shift:+val('c_sh'),mechanic:m,unit:u.unit_id,category:'Tyre Service',description:'Pasang / ganti ban '+txt(val('t_p'))+(txt(val('t_b'))?' ('+txt(val('t_b'))+')':''),start_time:y1,finish_time:y2,hours_manual:(y1&&y2)?null:1,status:'Done',ref_no:tWO}]));did.push('pasang ban')}
         else{jobs.push(R('PATCH','tyre_schedule?unit_id=eq.'+encodeURIComponent(u.unit_id),{last_check_date:d}));did.push('cek tyre')}}
       if(!jobs.length)throw new Error('Centang minimal satu bagian yang dikerjakan.');
       return Promise.all(jobs).then(function(){rl();return 'Tersimpan ✓ ('+did.join(', ')+') untuk '+u.unit_id+(did.indexOf('cek tyre')>=0?'':'')})})})};
@@ -1722,7 +1735,8 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
 
   /* ================= FORM 4 : aktivitas ================= */
   function f4(){
-    $('#ipg').innerHTML='<div class="card"><div class="ct">Form 4 – Aktivitas Mekanik (Daily Activity)</div><div class="fg">'+
+    $('#ipg').innerHTML='<div class="card"><div class="ct">WO belum ditutup (klik <b>Kerjakan</b> untuk mengisi form di bawah)</div><div class="scroll" style="max-height:260px"><table class="rt" id="wo4"><tr><td>Memuat…</td></tr></table></div></div><div style="height:12px"></div>'+
+     '<div class="card" id="f4c"><div class="ct">Form 4 – Aktivitas Mekanik (Daily Activity)</div><div class="fg">'+
      '<label>Tanggal<input type="date" id="d_d" value="'+today+'"></label><label>Shift<select id="d_sh">'+opt(['1','2'],'1')+'</select></label>'+mi('d_m','Mekanik')+''+
      '<label class="w2">Unit (boleh kosong)<select id="d_u">'+opt(uid,'','— non-unit —')+'</select></label><label>Kategori<select id="d_c">'+opt(lst('Act_Category'),'')+'</select></label><label>Status<select id="d_s">'+opt(lst('Act_Status'),'Done')+'</select></label>'+
      '<label>Mulai<input id="d_t1" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Selesai<input id="d_t2" list="dl_t" placeholder="HH:MM" autocomplete="off" inputmode="numeric"></label><label>Atau jam manual<input id="d_hm" inputmode="decimal"></label><label>No. ref (WO)<input id="d_rf" list="dl_wo" autocomplete="off" placeholder="otomatis dari unit"></label><datalist id="dl_wo"></datalist>'+
@@ -1730,6 +1744,11 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
     $('#d_sv').onclick=function(){run(this,function(){
       if(!val('d_m'))throw new Error('Isi nama mekanik.');learn([val('d_m')]);if(!txt(val('d_ds')))throw new Error('Isi uraian pekerjaan.');if(!((val('d_t1')&&val('d_t2'))||num(val('d_hm'))!=null))throw new Error('Isi jam mulai & selesai, atau jam manual.');
       return R('POST','activity_log',[{act_date:val('d_d'),shift:+val('d_sh'),mechanic:val('d_m'),unit:txt(val('d_u')),category:val('d_c'),description:txt(val('d_ds')),start_time:tm(val('d_t1')),finish_time:tm(val('d_t2')),hours_manual:num(val('d_hm')),status:val('d_s'),ref_no:txt(val('d_rf'))}]).then(function(){$('#d_ds').value='';$('#d_t1').value='';$('#d_t2').value='';$('#d_hm').value='';rl()})})};
+    function loadOpen(){R('GET','v_work_orders?select=wo_no,unit_id,description,component,age_days,status,last_action,first_report&is_open=eq.true&order=first_report.asc').then(function(w){
+      $('#wo4').innerHTML=w.length?'<tr><th>WO</th><th>Unit</th><th>Masalah</th><th>Komponen</th><th>Status</th><th class="n">Umur (hari)</th><th></th></tr>'+w.map(function(x,i){return'<tr><td>'+esc(x.wo_no)+'</td><td>'+esc(x.unit_id)+'</td><td style="white-space:normal;min-width:200px">'+esc((x.description||'').slice(0,90))+'</td><td>'+esc(x.component||'')+'</td><td>'+esc(x.status||'')+'</td><td class="n">'+NF(x.age_days)+'</td><td><button class="btn sm" data-i="'+i+'">Kerjakan</button></td></tr>'}).join(''):'<tr><td>Tidak ada WO terbuka \u2713</td></tr>';
+      $('#wo4').onclick=function(e){var bt=e.target.closest('button[data-i]');if(!bt)return;var x=w[+bt.dataset.i];$('#d_u').value=x.unit_id;woTouched=true;loadWO();$('#d_rf').value=x.wo_no;
+        $('#d_c').value=/\b(ban|tyre|tire)\b/i.test((x.component||'')+' '+(x.description||''))?'Tyre Service':'Breakdown Repair';$('#d_s').value='In Progress';if(!val('d_ds'))$('#d_ds').value='';$('#f4c').scrollIntoView({behavior:'smooth',block:'start'});$('#d_m').focus()}},function(){$('#wo4').innerHTML='<tr><td>Gagal memuat daftar WO</td></tr>'})}
+    loadOpen();
     var woTouched=false;$('#d_rf').addEventListener('input',function(){woTouched=true});
     function loadWO(){var u=val('d_u'),dl=$('#dl_wo'),rf=$('#d_rf');dl.innerHTML='';woTouched=false;if(!u){return}
       R('GET','v_work_orders?select=wo_no,date,description,is_open,status&unit_id=eq.'+encodeURIComponent(u)+'&order=date.desc&limit=30').then(function(w){
@@ -1812,7 +1831,7 @@ var MENU=[['Dashboard','dash'],['INPUT DATA'],['Form Input','input'],['EQUIPMENT
 var cache={},page='dash';
 function api(fn,arg){if(window.PMS_BACKEND)return window.PMS_BACKEND(fn,arg);return new Promise(function(ok,bad){var r=google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){bad(e)});r[fn].apply(r,arg===undefined?[]:[arg])})}
 function get(key,fn,arg){return cache[key]?Promise.resolve(cache[key]):api(fn,arg).then(function(d){cache[key]=d;return d})}
-function buildNav(){var h='';MENU.forEach(function(m){if((m[0]=='INPUT DATA'||m[1]=='input')&&!window.PMS_EDITOR)return;if(m.length==1)h+='<div class="sec">'+esc(m[0])+'</div>';else h+='<a data-p="'+m[1]+'">'+esc(m[0])+'</a>'});$('#nav').innerHTML=h;
+function buildNav(){var h='';MENU.forEach(function(m){if((m[0]=='INPUT DATA'||m[1]=='input')&&!window.PMS_EDITOR&&!window.PMS_MECH)return;if(m.length==1)h+='<div class="sec">'+esc(m[0])+'</div>';else h+='<a data-p="'+m[1]+'">'+esc(m[0])+'</a>'});$('#nav').innerHTML=h;
  $('#nav').onclick=function(e){var a=e.target.closest('a');if(a){go(a.dataset.p,a.textContent);$('#side').classList.remove('open')}}}
 function go(p,t){page=p;document.querySelectorAll('#nav a').forEach(function(a){a.className=a.dataset.p==p?'on':''});$('#ttl').textContent=t||'Dashboard';$('#hh').innerHTML='';$('#view').innerHTML='<div class="load">Loading&hellip;</div>';window.scrollTo(0,0);$('#view').classList.remove('dashx');
  var f=p=='dash'?function(){return get('dash','apiDashboard').then(pDash)}:p=='comp'?function(){return get('comp','apiCompFail').then(pComp)}:p=='act'?function(){return get('act','apiActivity').then(pAct)}:p=='input'?function(){return inputPage()}:p=='pm'?function(){return window.PMS_QUERY?svcPage():get('pm','apiPM').then(pPM)}:p=='tyre'?function(){return get('tyre','apiTyre').then(pTyre)}:p=='pareto'?function(){return get('pareto','apiPareto').then(pPareto)}:p=='backlog'?function(){return get('backlog','apiBacklog').then(pBacklog)}:p=='fuel'?function(){return get('fuel','apiFuel').then(pFuel)}:p=='greasing'?function(){var q=GR.ym||'';return get('gr:'+q,'apiGreasing',q).then(pGreasing)}:p=='unit'?function(){return get('unit','apiUnits').then(pUnit)}:function(){var nm=p.split(':')[1];return get(p,'apiSheet',nm).then(pSheet)};
