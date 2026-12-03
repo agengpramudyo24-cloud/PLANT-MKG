@@ -307,7 +307,7 @@ function calc_(D, Rb, Hb, lo, hi) {
     if (ev) { mttr.push(usm / ev); o.mttr = usm / ev; }
     var w = 0;
     (Hb[u] || []).forEach(function (a) { if (a.d >= lo && a.d <= hi) w += a.w; });
-    if (!i.km && !(i.kmhm && w === 0)) {
+    if (!i.km && !(i.kmhm && w === 0 && t === 0)) {
       w = Math.min(w, Math.max(0, i.h * days - t));
       if (w + t > 0) { mas.push(w / (w + t)); o.ma = mas[mas.length - 1]; }
       if (i.h * days - t > 0) { uas.push(Math.min(1, w / (i.h * days - t))); o.ua = uas[uas.length - 1]; }
