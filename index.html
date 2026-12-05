@@ -919,6 +919,60 @@ window.PMS_BACKEND=function(fn,arg){
  var l=document.createElement('link');l.rel='icon';l.type='image/png';l.href=u;document.head.appendChild(l)}catch(e){}};
  im.src=LOGO}catch(e){}})();
 })();
+/* Penulis .xlsx mini (tanpa library): banyak sheet, gaya sel, lebar kolom, merge, freeze, filter. */
+(function(){
+var enc=new TextEncoder();
+var CT=(function(){var t=[],c,n,k;for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc(b){var c=0xFFFFFFFF;for(var i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zip(files){var parts=[],cd=[],off=0;
+  files.forEach(function(f){var nb=enc.encode(f.n),d=typeof f.d==='string'?enc.encode(f.d):f.d,cr=crc(d),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nb.length,true);h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),nb,d);
+    var c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,0,true);c.setUint16(14,0x21,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    cd.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+d.length});
+  var cs=0;cd.forEach(function(x){cs+=x.length});var e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  var all=parts.concat(cd,[new Uint8Array(e.buffer)]),len=0;all.forEach(function(x){len+=x.length});var out=new Uint8Array(len),p=0;all.forEach(function(x){out.set(x,p);p+=x.length});return out}
+var X=function(s){return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')};
+function colL(i){var s='';i++;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+/* gaya: {b,i,sz,c(font color),bg,al(h),va,wr,nf,bd(1=tipis,2=tebal bawah)} */
+function build(sheets,opt){opt=opt||{};
+  var fonts=['<font><sz val="11"/><name val="Calibri"/></font>'],fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'],borders=['<border><left/><right/><top/><bottom/><diagonal/></border>'],nfs={},nfList=[],xfs=['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'],memo={};
+  function idx(arr,x){var i=arr.indexOf(x);if(i<0){arr.push(x);i=arr.length-1}return i}
+  function style(s){if(!s)return 0;var k=JSON.stringify(s);if(memo[k]!=null)return memo[k];
+    var f='<font>'+(s.b?'<b/>':'')+(s.i?'<i/>':'')+'<sz val="'+(s.sz||11)+'"/>'+(s.c?'<color rgb="FF'+s.c+'"/>':'')+'<name val="Calibri"/></font>',
+        fl=s.bg?'<fill><patternFill patternType="solid"><fgColor rgb="FF'+s.bg+'"/><bgColor indexed="64"/></patternFill></fill>':null,
+        bc=s.bc||'B8C2D3',bd=s.bd?('<border><left style="thin"><color rgb="FF'+bc+'"/></left><right style="thin"><color rgb="FF'+bc+'"/></right><top style="thin"><color rgb="FF'+bc+'"/></top><bottom style="'+(s.bd===2?'medium':'thin')+'"><color rgb="FF'+(s.bd===2?'1F3A5F':bc)+'"/></bottom><diagonal/></border>'):null,
+        nf=0;if(s.nf){if(nfs[s.nf]==null){nfs[s.nf]=164+nfList.length;nfList.push(s.nf)}nf=nfs[s.nf]}
+    var xf='<xf numFmtId="'+nf+'" fontId="'+idx(fonts,f)+'" fillId="'+(fl?idx(fills,fl):0)+'" borderId="'+(bd?idx(borders,bd):0)+'" xfId="0"'+(nf?' applyNumberFormat="1"':'')+' applyFont="1"'+(fl?' applyFill="1"':'')+(bd?' applyBorder="1"':'')+' applyAlignment="1"><alignment'+(s.al?' horizontal="'+s.al+'"':'')+' vertical="'+(s.va||'center')+'"'+(s.wr?' wrapText="1"':'')+'/></xf>';
+    xfs.push(xf);memo[k]=xfs.length-1;return memo[k]}
+  var sx=sheets.map(function(sh,si){
+    var rowsX=sh.rows.map(function(row,ri){var h=sh.heights&&sh.heights[ri],cells='';
+      (row||[]).forEach(function(c,ci){if(c==null)return;var o=(typeof c==='object'&&!(c instanceof Date))?c:{v:c},v=o.v,sid=style(o.s),ref=colL(ci)+(ri+1);
+        if(v===null||v===undefined||v==='')cells+='<c r="'+ref+'" s="'+sid+'"/>';
+        else if(typeof v==='number')cells+='<c r="'+ref+'" s="'+sid+'"><v>'+v+'</v></c>';
+        else if(o.f)cells+='<c r="'+ref+'" s="'+sid+'"><f>'+X(o.f)+'</f></c>';
+        else cells+='<c r="'+ref+'" s="'+sid+'" t="inlineStr"><is><t xml:space="preserve">'+X(v)+'</t></is></c>'});
+      return'<row r="'+(ri+1)+'"'+(h?' ht="'+h+'" customHeight="1"':'')+'>'+cells+'</row>'}).join('');
+    var fr=sh.freeze,pane=fr?'<pane'+(fr.c?' xSplit="'+fr.c+'"':'')+(fr.r?' ySplit="'+fr.r+'"':'')+' topLeftCell="'+colL(fr.c||0)+((fr.r||0)+1)+'" activePane="'+(fr.r&&fr.c?'bottomRight':fr.r?'bottomLeft':'topRight')+'" state="frozen"/>':'';
+    return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr>'+(sh.tab?'<tabColor rgb="FF'+sh.tab+'"/>':'')+'<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"'+(si===0?' tabSelected="1"':'')+'>'+pane+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/>'+
+      (sh.cols?'<cols>'+sh.cols.map(function(w,i){return'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>'}).join('')+'</cols>':'')+'<sheetData>'+rowsX+'</sheetData>'+
+      (sh.filter?'<autoFilter ref="'+sh.filter+'"/>':'')+(sh.merges&&sh.merges.length?'<mergeCells count="'+sh.merges.length+'">'+sh.merges.map(function(m){return'<mergeCell ref="'+m+'"/>'}).join('')+'</mergeCells>':'')+
+      '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>'});
+  var styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    (nfList.length?'<numFmts count="'+nfList.length+'">'+nfList.map(function(f,i){return'<numFmt numFmtId="'+(164+i)+'" formatCode="'+X(f)+'"/>'}).join('')+'</numFmts>':'')+
+    '<fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var names=sheets.map(function(s){return X(s.name.replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,31))});
+  var files=[{n:'[Content_Types].xml',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map(function(s,i){return'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}).join('')+'</Types>'},
+   {n:'_rels/.rels',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+   {n:'xl/workbook.xml',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>'+names.map(function(n,i){return'<sheet name="'+n+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>'}).join('')+'</sheets>'+
+     (sheets.some(function(s){return s.filter})?'<definedNames>'+sheets.map(function(s,i){return s.filter?'<definedName name="_xlnm._FilterDatabase" localSheetId="'+i+'" hidden="1">\''+names[i]+'\'!'+s.filter.replace(/([A-Z]+)(\d+)/g,'$$$1$$$2')+'</definedName>':''}).join('')+'</definedNames>':'')+'</workbook>'},
+   {n:'xl/_rels/workbook.xml.rels',d:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map(function(s,i){return'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>'}).join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+   {n:'xl/styles.xml',d:styles}].concat(sx.map(function(x,i){return{n:'xl/worksheets/sheet'+(i+1)+'.xml',d:x}}));
+  return zip(files)}
+window.PMS_XLSX={build:build,colL:colL,
+  save:function(sheets,name){var b=build(sheets),bl=new Blob([b],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}};
+})();
+
 /* ===== Halaman "Service Schedule & Achievement" (pengganti Preventive Maintenance) ===== */
 (function(){
 var BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],BS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
@@ -942,7 +996,7 @@ window.svcPage=function(){
 function draw(ST,FC,AC,PF){
   var asof=ST.reduce(function(m,r){return r.update_date&&r.update_date>m?r.update_date:m},'');
   var now=new Date(),today=iso(now),tom=iso(new Date(now.getTime()+864e5));
-  var st={tab:'jad',g:'',q:'',rm:'',span:3,cls:'',aq:'',pm:'',pmod:'',ap:'y',ay:'',am:'',aw:'',au:[]};
+  var st={tab:'jad',g:'',q:'',rm:'',span:3,cls:'',aq:'',pm:'',pmm:[],ap:'y',ay:'',am:'',aw:'',au:[]};
   var groups=Object.keys(ST.reduce(function(o,r){if(r.group_name)o[r.group_name]=1;return o},{})).sort();
   $('#view').innerHTML=hero('Service Schedule &amp; Achievement','Jadwal service dari HM/KM terinput, forecast part, dan pencapaian',asof||today)+
    '<div class="bar"><div class="seg" id="tabs"><button data-t="jad">Jadwal Unit</button><button data-t="kal">Kalender</button><button data-t="ach">Achievement</button><button data-t="prt">Forecast Part</button></div></div><div id="pg"></div>';
@@ -996,12 +1050,13 @@ function draw(ST,FC,AC,PF){
   }
 
   /* pilih beberapa unit */
-  function msel(root,sel,ids,cb){
+  function msel(root,sel,ids,cb,lb){
+    lb=lb||{ph:'Cari unit…',all:'Semua unit',n:'unit dipilih'};
     var sm='padding:3px 9px;font-size:12px';
     root.style.cssText='position:relative;display:inline-block';
-    root.innerHTML='<button type="button" class="btn" data-b></button><div data-p style="display:none;position:absolute;z-index:40;top:100%;left:0;margin-top:4px;background:var(--card);border:1.5px solid #7d8aa3;border-radius:8px;padding:8px;min-width:240px;box-shadow:0 8px 22px rgba(20,35,63,.25)"><input data-q placeholder="Cari unit…" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:6px 8px;border:1.5px solid #7d8aa3;border-radius:6px;font:inherit;background:var(--card);color:var(--tx)"><div data-l style="max-height:260px;overflow:auto"></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn" style="'+sm+'" data-a>Pilih yang tampil</button><button type="button" class="btn" style="'+sm+'" data-c>Kosongkan</button><button type="button" class="btn" style="'+sm+'" data-o>Selesai</button></div></div>';
+    root.innerHTML='<button type="button" class="btn" data-b></button><div data-p style="display:none;position:absolute;z-index:40;top:100%;left:0;margin-top:4px;background:var(--card);border:1.5px solid #7d8aa3;border-radius:8px;padding:8px;min-width:240px;box-shadow:0 8px 22px rgba(20,35,63,.25)"><input data-q placeholder="'+lb.ph+'" style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:6px 8px;border:1.5px solid #7d8aa3;border-radius:6px;font:inherit;background:var(--card);color:var(--tx)"><div data-l style="max-height:260px;overflow:auto"></div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button type="button" class="btn" style="'+sm+'" data-a>Pilih yang tampil</button><button type="button" class="btn" style="'+sm+'" data-c>Kosongkan</button><button type="button" class="btn" style="'+sm+'" data-o>Selesai</button></div></div>';
     var b=root.querySelector('[data-b]'),pn=root.querySelector('[data-p]'),q=root.querySelector('[data-q]'),l=root.querySelector('[data-l]'),dirty=false;
-    function draw(){b.textContent=(sel.length?(sel.length===1?sel[0]:sel.length+' unit dipilih'):'Semua unit')+' ▾'}
+    function draw(){b.textContent=(sel.length?(sel.length===1?sel[0]:sel.length+' '+lb.n):lb.all)+' ▾'}
     function lst(){var s=q.value.toLowerCase();l.innerHTML=ids.filter(function(x){return !s||x.toLowerCase().indexOf(s)>=0}).map(function(x){return'<label style="display:flex;gap:8px;align-items:center;padding:3px 4px;cursor:pointer;font-size:13px"><input type="checkbox" value="'+esc(x)+'"'+(sel.indexOf(x)>=0?' checked':'')+'> '+esc(x)+'</label>'}).join('')||'<div style="color:var(--mut);padding:6px">Tidak ada</div>'}
     function close(){if(pn.style.display==='none')return;pn.style.display='none';if(dirty){dirty=false;cb(sel.slice())}}
     b.onclick=function(){if(pn.style.display==='none'){pn.style.display='block';q.value='';lst();q.focus()}else close()};
@@ -1066,24 +1121,81 @@ function draw(ST,FC,AC,PF){
     for(var i=0;i<13;i++){var d=new Date(cy,cm+i,1);opts.push(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2))}
     if(!st.pm||opts.indexOf(st.pm)<0)st.pm=opts[0];if(!st.pn)st.pn=1;
     var lab=function(k){return BLN[+k.slice(5,7)-1]+' '+k.slice(0,4)},sl=function(k){return BS[+k.slice(5,7)-1]+' '+k.slice(2,4)};
-    $('#pg').innerHTML='<div class="card"><div class="ct">Forecast Kebutuhan Part Service<span style="float:right"><button class="btn" id="cp">Salin daftar</button></span></div>'+
+    $('#pg').innerHTML='<div class="card"><div class="ct">Forecast Kebutuhan Part Service<span style="float:right"><button class="btn" id="xd" title="Kalender service per model &amp; unit + kebutuhan part">Unduh Excel</button> <button class="btn" id="cp">Salin daftar</button></span></div>'+
      '<div class="bar" style="margin:0 0 8px"><select id="fn"><option value="1">Per bulan</option><option value="3">3 bulan</option><option value="6">6 bulan</option><option value="12">1 tahun</option></select>'+
      '<select id="fm">'+opts.map(function(k){return'<option value="'+k+'">Mulai '+lab(k)+'</option>'}).join('')+'</select>'+
-     '<select id="fo"><option value="">Semua model</option>'+ml.map(function(m){return'<option>'+esc(m)+'</option>'}).join('')+'</select>'+
+     '<span id="fo"></span>'+
      '<select id="fu"><option value="">Semua satuan (UOM)</option>'+ul.map(function(u){return'<option value="'+esc(u)+'">'+esc(ulab(u))+'</option>'}).join('')+'</select>'+
      '<input type="search" id="fq" placeholder="Cari part number / deskripsi\u2026"><span class="rg" id="rg"></span></div><div id="prd" class="note" style="margin:0 0 6px"></div><div class="scroll"><table id="tb"></table></div>'+
      '<div class="note">Kebutuhan = jumlah service yang jatuh pada bulan itu (menurut estimasi tanggal) \u00d7 qty part per jenis PS. Service yang sudah lewat jadwal dihitung di bulan berjalan.</div></div>';
-    var n=$('#fn'),m=$('#fm'),o=$('#fo'),q=$('#fq'),fu=$('#fu');n.value=st.pn;m.value=st.pm;o.value=st.pmod;fu.value=st.pu||'';q.value=st.q;var cur=[],mon=[];
+    var n=$('#fn'),m=$('#fm'),q=$('#fq'),fu=$('#fu');n.value=st.pn;m.value=st.pm;fu.value=st.pu||'';q.value=st.q;var cur=[],mon=[];
     function t(){var N=+st.pn,si=opts.indexOf(st.pm);mon=[];for(var i=0;i<N;i++){var d=new Date(+st.pm.slice(0,4),+st.pm.slice(5,7)-1+i,1);mon.push(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2))}
       $('#prd').textContent='Periode: '+lab(mon[0])+(N>1?' \u2013 '+lab(mon[N-1]):'');
-      var by={};PF.forEach(function(x){var k=x.plan_year+'-'+('0'+x.plan_month).slice(-2);var mi=mon.indexOf(k);if(mi<0||(st.pmod&&x.model!=st.pmod)||(st.pu&&(x.uom||'(kosong)').toUpperCase()!=st.pu))return;
+      var by={};PF.forEach(function(x){var k=x.plan_year+'-'+('0'+x.plan_month).slice(-2);var mi=mon.indexOf(k);if(mi<0||(st.pmm.length&&st.pmm.indexOf(x.model)<0)||(st.pu&&(x.uom||'(kosong)').toUpperCase()!=st.pu))return;
         var key=x.part_number+'|'+(x.description||'')+'|'+(x.uom||'');var r=by[key]||(by[key]={pn:x.part_number,d:x.description,u:x.uom,qty:0,mo:mon.map(function(){return 0}),det:{}});var qv=Number(x.qty_total);r.qty+=qv;r.mo[mi]+=qv;var dk=x.model+' '+x.ps_type;r.det[dk]=(r.det[dk]||0)+Number(x.services)});
       cur=Object.keys(by).map(function(k){return by[k]}).filter(function(r){return!st.q||(r.pn+' '+(r.d||'')).toLowerCase().indexOf(st.q)>=0}).sort(function(a,b){return(a.d||'')>(b.d||'')?1:-1});
       var cu={};cur.forEach(function(r){var k=ulab((r.u||'(kosong)').toUpperCase());cu[k]=(cu[k]||0)+1});$('#rg').textContent=cur.length+' part'+(cur.length?' ('+Object.keys(cu).map(function(k){return k+' '+cu[k]}).join(' \u00b7 ')+')':'');
       var head='<tr><th>Part number</th><th>Deskripsi</th><th>UOM</th><th style="text-align:right">'+(N>1?'Total':'Qty')+'</th>'+(N>1?mon.map(function(k){return'<th style="text-align:right">'+sl(k)+'</th>'}).join(''):'<th>Untuk service</th>')+'</tr>';
       $('#tb').innerHTML=head+(cur.map(function(r){return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+'</td><td>'+esc(r.u||'-')+'</td><td style="text-align:right"><b>'+nq(r.qty)+'</b></td>'+
         (N>1?r.mo.map(function(v){return'<td style="text-align:right;color:'+(v?'inherit':'var(--mut)')+'">'+(v?nq(v):'\u00b7')+'</td>'}).join(''):'<td style="color:var(--mut)">'+esc(Object.keys(r.det).map(function(k){return k+' \u00d7'+r.det[k]}).join(', '))+'</td>')+'</tr>'}).join('')||'<tr><td colspan="'+(N>1?4+N:5)+'" style="color:var(--mut)">Tidak ada kebutuhan part pada periode ini.</td></tr>')}
-    n.onchange=function(){st.pn=n.value;t()};m.onchange=function(){st.pm=m.value;t()};o.onchange=function(){st.pmod=o.value;t()};fu.onchange=function(){st.pu=fu.value;t()};q.oninput=function(){st.q=q.value.toLowerCase();t()};
+    /* ---------- Unduh Excel: kalender service per model & unit + kebutuhan part ---------- */
+    function exportXlsx(){
+      var N=mon.length,sel=st.pmm||[],inM=function(x){return!sel.length||sel.indexOf(x)>=0},ML=ml.filter(inM),
+          fd=function(s){return s.slice(8,10)+' '+BS[+s.slice(5,7)-1]},serial=function(s){return Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5+25569},
+          per=lab(mon[0])+(N>1?' – '+lab(mon[N-1]):''),made=D8(today),mtxt=sel.length?sel.join(', '):'Semua model',
+          SB={};ST.forEach(function(s){SB[s.unit_id]=s});
+      var NAVY='14532D',BAND='2E7D4F',LB='DDF1E4',LR='FBE0E0',GR='EBF3EE';
+      var S={ttl:{b:1,sz:16,c:NAVY},sub:{c:'5D6B84',sz:10},hd:{b:1,c:'FFFFFF',bg:NAVY,al:'center',wr:1,bd:1,bc:NAVY},hdl:{b:1,c:'FFFFFF',bg:NAVY,al:'left',wr:1,bd:1,bc:NAVY},
+        band:{b:1,sz:12,c:'FFFFFF',bg:BAND},t:{bd:1,va:'center'},tw:{bd:1,wr:1,va:'center'},c:{bd:1,al:'center',va:'center'},n:{bd:1,al:'right',nf:'#,##0'},q:{bd:1,al:'right',nf:'#,##0.##'},
+        mon:{bd:1,al:'center',wr:1,bg:LB,c:'14532D',b:1},late:{bd:1,al:'center',wr:1,bg:LR,c:'A12222',b:1},tot:{b:1,bd:1,al:'center',bg:GR},totl:{b:1,bd:1,bg:GR},totn:{b:1,bd:1,al:'right',bg:GR,nf:'#,##0.##'},dt:{bd:1,al:'center',nf:'dd mmm yyyy'}};
+      /* data service dalam periode */
+      var SV=[];FC.forEach(function(f){if(!f.est_plan_date||!inM(f.model))return;var late=f.est_plan_date<today,k=(late?today:f.est_plan_date).slice(0,7),mi=mon.indexOf(k);if(mi<0)return;var s=SB[f.unit_id]||{};
+        SV.push({model:f.model,unit:f.unit_id,grp:f.group_name||s.group_name||'',ps:f.ps_type||'',meter:f.plan_meter,rem:f.remaining,days:f.remaining_days,date:f.est_plan_date,mi:mi,late:late,mt:s.meter_type==='KM'?'KM':'HM',cur:s.current_meter})});
+      SV.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.unit<b.unit?-1:1});
+      var byModel=function(m){return SV.filter(function(x){return x.model===m})};
+      var title=function(t,w){return[[{v:t,s:S.ttl}],[{v:'Periode: '+per+'  ·  Model: '+mtxt+'  ·  Dibuat '+made,s:S.sub}],[]]};
+      /* --- sheet 1: ringkasan --- */
+      var r1=title('Forecast Service per Model'),h1=[{v:'Model',s:S.hdl},{v:'Jumlah unit',s:S.hd}];mon.forEach(function(k){h1.push({v:lab(k),s:S.hd})});h1.push({v:'Total service',s:S.hd});r1.push(h1);
+      var tc=mon.map(function(){return 0}),tu={};
+      ML.forEach(function(m){var L=byModel(m);if(!L.length)return;var us={};L.forEach(function(x){us[x.unit]=1;tu[x.unit]=1});var row=[{v:m,s:S.t},{v:Object.keys(us).length,s:S.c}];
+        mon.forEach(function(k,i){var c=L.filter(function(x){return x.mi===i}).length;tc[i]+=c;row.push({v:c||'',s:S.c})});row.push({v:L.length,s:S.tot});r1.push(row)});
+      var tr=[{v:'TOTAL',s:S.totl},{v:Object.keys(tu).length,s:S.tot}];tc.forEach(function(c){tr.push({v:c,s:S.tot})});tr.push({v:SV.length,s:S.tot});r1.push(tr);
+      var sh1={name:'Forecast Service',tab:NAVY,cols:[26,13].concat(mon.map(function(){return 13})).concat([14]),rows:r1,merges:[],heights:{}};sh1.heights[3]=30;
+      /* --- sheet 2: kalender per model --- */
+      var r2=title('Kalender Service per Model & Unit'),mg=[],ht={},lastC=3+N,cols2=[16,15,19].concat(mon.map(function(){return N>6?20:24})).concat([9]);
+      ML.forEach(function(m){var L=byModel(m);if(!L.length)return;var us={},ord=[];L.forEach(function(x){if(!us[x.unit]){us[x.unit]=[];ord.push(x.unit)}us[x.unit].push(x)});
+        var bi=r2.length;r2.push([{v:m+'   ·   '+ord.length+' unit   ·   '+L.length+' service',s:S.band}]);for(var c=1;c<=lastC;c++)r2[bi].push({v:'',s:S.band});mg.push('A'+(bi+1)+':'+PMS_XLSX.colL(lastC)+(bi+1));ht[bi]=22;
+        var hr=[{v:'Unit',s:S.hdl},{v:'Grup',s:S.hdl},{v:'HM/KM sekarang',s:S.hd}];mon.forEach(function(k){hr.push({v:lab(k),s:S.hd})});hr.push({v:'Total',s:S.hd});r2.push(hr);
+        ord.forEach(function(u){var s=SB[u]||{},row=[{v:u,s:{b:1,bd:1}},{v:us[u][0].grp,s:S.t},{v:s.current_meter==null?'-':N0(s.current_meter)+' '+(s.meter_type==='KM'?'KM':'HM')+(s.update_date?'\n'+fd(s.update_date):''),s:{bd:1,al:'center',wr:1,c:'5D6B84'}}],mx=1;
+          mon.forEach(function(k,i){var A=us[u].filter(function(x){return x.mi===i});if(!A.length){row.push({v:'',s:S.t});return}mx=Math.max(mx,A.length);
+            row.push({v:A.map(function(x){return x.ps+' · '+(x.late?'OVERDUE ('+fd(x.date)+')':fd(x.date))}).join('\n'),s:A.some(function(x){return x.late})?S.late:S.mon})});
+          row.push({v:us[u].length,s:S.tot});ht[r2.length]=Math.max(32,mx*16+6);r2.push(row)});
+        var sr=[{v:'Jumlah service',s:S.totl},{v:'',s:S.totl},{v:'',s:S.totl}];mon.forEach(function(k,i){sr.push({v:L.filter(function(x){return x.mi===i}).length||'',s:S.tot})});sr.push({v:L.length,s:S.tot});r2.push(sr);r2.push([])});
+      if(r2.length<=3)r2.push([{v:'Tidak ada service terjadwal pada periode & model yang dipilih.',s:S.sub}]);
+      var sh2={name:'Kalender Service',tab:BAND,cols:cols2,rows:r2,merges:mg,heights:ht,freeze:{c:1,r:0}};
+      /* --- sheet 3: daftar service --- */
+      var r3=title('Daftar Service Schedule'),H3=['No','Model','Unit','Grup','Jenis PS','HM/KM rencana','Sisa HM/KM','Hari lagi','Estimasi tanggal','Bulan','Status'];
+      r3.push(H3.map(function(h,i){return{v:h,s:i>=1&&i<=4?S.hdl:S.hd}}));var hr3=r3.length;
+      SV.slice().sort(function(a,b){return a.model<b.model?-1:a.model>b.model?1:a.date<b.date?-1:a.date>b.date?1:a.unit<b.unit?-1:1}).forEach(function(x,i){
+        var st3=x.late?'OVERDUE':(x.days!=null&&x.days<=7?'MINGGU INI':'SCHEDULE');
+        r3.push([{v:i+1,s:S.c},{v:x.model,s:S.t},{v:x.unit,s:{b:1,bd:1}},{v:x.grp,s:S.t},{v:x.ps,s:S.c},{v:x.meter==null?'':Number(x.meter),s:S.n},{v:x.rem==null?'':Number(x.rem),s:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'}},{v:x.days==null?'':Math.round(Number(x.days)),s:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'}},
+          {v:serial(x.date),s:S.dt},{v:BLN[+x.date.slice(5,7)-1]+' '+x.date.slice(0,4),s:S.c},{v:st3,s:x.late?S.late:st3==='MINGGU INI'?{bd:1,al:'center',bg:'FFF1D6',c:'8A5A00',b:1}:S.c}])});
+      var sh3={name:'Daftar Service',tab:'1F9D55',cols:[6,18,15,15,10,15,13,10,17,16,16],rows:r3,freeze:{r:hr3,c:3},filter:'A'+hr3+':K'+Math.max(hr3+1,r3.length)};
+      /* --- sheet 4: kebutuhan part per model --- */
+      var r4=title('Forecast Part per Model'),mg4=[],ht4={},last4=3+N,any=false;
+      if(st.pu||st.q)r4[1]=[{v:r4[1][0].v+'  ·  Filter: '+(st.pu?'UOM '+st.pu+' ':'')+(st.q?'cari "'+st.q+'"':''),s:S.sub}];
+      ML.forEach(function(m){var by={},ks=[];PF.forEach(function(x){if(x.model!==m)return;var mi=mon.indexOf(x.plan_year+'-'+('0'+x.plan_month).slice(-2));if(mi<0)return;if(st.pu&&(x.uom||'(kosong)').toUpperCase()!=st.pu)return;if(st.q&&(x.part_number+' '+(x.description||'')).toLowerCase().indexOf(st.q)<0)return;
+          var key=x.part_number+'|'+(x.description||'')+'|'+(x.uom||'');if(!by[key]){by[key]={pn:x.part_number,d:x.description||'',u:x.uom||'',mo:mon.map(function(){return 0}),t:0};ks.push(key)}by[key].mo[mi]+=Number(x.qty_total);by[key].t+=Number(x.qty_total)});
+        if(!ks.length)return;any=true;ks.sort(function(a,b){return by[a].d>by[b].d?1:by[a].d<by[b].d?-1:0});
+        var bi=r4.length;r4.push([{v:m+'   ·   '+ks.length+' part',s:S.band}]);for(var c=1;c<=last4;c++)r4[bi].push({v:'',s:S.band});mg4.push('A'+(bi+1)+':'+PMS_XLSX.colL(last4)+(bi+1));ht4[bi]=22;
+        var hr=[{v:'Part number',s:S.hdl},{v:'Deskripsi',s:S.hdl},{v:'UOM',s:S.hd}];mon.forEach(function(k){hr.push({v:lab(k),s:S.hd})});hr.push({v:'Total',s:S.hd});r4.push(hr);
+        ks.forEach(function(k){var p=by[k],row=[{v:p.pn,s:{bd:1}},{v:p.d,s:S.t},{v:p.u,s:S.c}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.t,s:S.totn});r4.push(row)});r4.push([])});
+      if(!any)r4.push([{v:'Tidak ada forecast part pada periode & model yang dipilih.',s:S.sub}]);
+      var sh4={name:'Forecast Part',tab:'C9810A',cols:[20,42,9].concat(mon.map(function(){return 12})).concat([12]),rows:r4,merges:mg4,heights:ht4,freeze:{c:2,r:0}};
+      sh1.heights=sh1.heights||{};
+      var fn='Forecast_Service_'+per.replace(/ – /g,'_sd_').replace(/\s/g,'')+(sel.length&&sel.length<=3?'_'+sel.join('-').replace(/[^\w\-]+/g,''):sel.length?'_'+sel.length+'model':'')+'.xlsx';
+      PMS_XLSX.save([sh1,sh2,sh3,sh4],fn)}
+    n.onchange=function(){st.pn=n.value;t()};m.onchange=function(){st.pm=m.value;t()};msel($('#fo'),st.pmm.slice(),ml,function(a){st.pmm=a;t()},{ph:'Cari model…',all:'Semua model',n:'model dipilih'});$('#xd').onclick=exportXlsx;fu.onchange=function(){st.pu=fu.value;t()};q.oninput=function(){st.q=q.value.toLowerCase();t()};
     $('#cp').onclick=function(){var N=mon.length;copy('KEBUTUHAN PART '+$('#prd').textContent.replace('Periode: ','').toUpperCase()+'\nPart number\tDeskripsi\tUOM\tTotal'+(N>1?'\t'+mon.map(sl).join('\t'):'')+'\n'+cur.map(function(r){return r.pn+'\t'+(r.d||'')+'\t'+(r.u||'')+'\t'+nq(r.qty)+(N>1?'\t'+r.mo.join('\t'):'')}).join('\n'),$('#cp'))};
     t();
   }
