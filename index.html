@@ -685,7 +685,20 @@ function apiGreasing(ym) {
     rows.push({ u: u, t: tb, n: cnt[tb], days: days.slice(1), sch: plan.length, done: done, over: over, pct: plan.length ? done / plan.length : null,
       pk: plan.length * kg, uk: used });
   });
-  return { ym: ym, months: months, dim: dim, rows: rows, asof: asof, tol: GREASE_TOL, asd: asof.slice(0, 7) === ym ? +asof.slice(8, 10) : (asof.slice(0, 7) > ym ? 99 : 0) };
+  var fcM = [], fcy = +asof.slice(0, 4), fcm = +asof.slice(5, 7), fc = [], fcn = {}, q;
+  for (q = 0; q < 6; q++) { var yy = fcy + Math.floor((fcm - 1 + q) / 12), mm = (fcm - 1 + q) % 12 + 1; fcM.push({ l: MON[mm - 1] + ' ' + yy, dim: new Date(Date.UTC(yy, mm, 0)).getUTCDate() }); }
+  pl.v.forEach(function (r) {
+    var u = str_(r[cp.u]); if (!u || str_(r[cp.a]).toLowerCase() === 'no') return;
+    var tb = str_(r[cp.t]) || 'OTHER', kg = num_(r[cp.k]), ex = cp.x >= 0 ? str_(r[cp.x]) : '', ms = [];
+    fcM.forEach(function (m) {
+      var pd = [];
+      if (ex) ex.split(/[ ,;]+/).forEach(function (z) { z = +z; if (z >= 1 && z <= m.dim) pd.push(z); });
+      else { var st = num_(r[cp.s]) || 1, iv = num_(r[cp.i]) || 7; for (var d = st; d <= m.dim; d += iv) pd.push(d); }
+      pd.sort(function (a, b) { return a - b; }); ms.push({ d: pd, kg: pd.length * kg });
+    });
+    fcn[tb] = (fcn[tb] || 0) + 1; fc.push({ u: u, t: tb, n: fcn[tb], m: ms });
+  });
+  return { fcm: fcM.map(function (m) { return m.l; }), fc: fc, ym: ym, months: months, dim: dim, rows: rows, asof: asof, tol: GREASE_TOL, asd: asof.slice(0, 7) === ym ? +asof.slice(8, 10) : (asof.slice(0, 7) > ym ? 99 : 0) };
 }
 
 /* ---------- API: Fuel ratio (reads KPI_Fuel + KPI_FuelWeek) ---------- */
@@ -989,8 +1002,8 @@ function copy(t,btn){var ok=function(){var o=btn.textContent;btn.textContent='Te
 
 window.svcPage=function(){
   $('#view').innerHTML='<div class="card" style="padding:18px;color:var(--mut)">Memuat data service\u2026</div>';
-  return Promise.all([PMS_QUERY('v_service_status','unit_id.asc'),PMS_QUERY('v_service_forecast','unit_id.asc,seq.asc'),PMS_QUERY('v_service_achievement','service_id.asc'),PMS_QUERY('v_part_forecast','model.asc,part_number.asc,ps_type.asc,plan_year.asc,plan_month.asc')])
-   .then(function(r){draw(r[0],r[1],r[2],r[3])});
+  return Promise.all([PMS_QUERY('v_service_status','unit_id.asc'),PMS_QUERY('v_service_forecast','unit_id.asc,seq.asc'),PMS_QUERY('v_service_achievement','service_id.asc'),PMS_QUERY('v_part_forecast','model.asc,part_number.asc,ps_type.asc,plan_year.asc,plan_month.asc'),PMS_QUERY('units','unit_id.asc').catch(function(){return[]})])
+   .then(function(r){window.PMS_SN={};(r[4]||[]).forEach(function(u){if(u.serial_no)PMS_SN[u.unit_id]=u.serial_no});draw(r[0],r[1],r[2],r[3])});
 };
 
 function draw(ST,FC,AC,PF){
@@ -1013,25 +1026,33 @@ function draw(ST,FC,AC,PF){
     var od=cnt(function(r){return r.reminder=='OVERDUE'}),wk=cnt(function(r){return r.reminder=='BESOK'||r.reminder=='MINGGU INI'}),nx=cnt(function(r){return r.reminder=='MINGGU DEPAN'}),
         lt=cnt(function(r){return r.reminder=='MINGGU DEPAN LUSA'}),nd=cnt(function(r){return r.next_service_meter==null||r.current_meter==null||r.no_service_history});
     $('#pg').innerHTML='<div class="r6">'+card('Unit terjadwal',ST.length,'punya interval service','var(--blue)')+card('Overdue',od,'sudah lewat jadwal','var(--red)',od?'var(--red)':'')+card('Minggu ini',wk,'besok &amp; &lt; 7 hari','var(--amber)')+card('Minggu depan',nx,'7\u201314 hari','var(--blue)')+card('Masih lama',lt,'&gt; 14 hari','var(--green)')+card('Perlu dicek',nd,'belum ada riwayat / meter','#8795ab')+'</div>'+
-     '<div class="card"><div class="ct">Status Service per Unit<span style="float:right"><button class="btn" id="wa">Salin rencana WA</button></span></div>'+
+     '<div class="card"><div class="ct">Status Service per Unit<span style="float:right"><button class="btn" id="wa">Unduh Excel</button></span></div>'+
      '<div class="bar" style="margin:0 0 8px"><select id="fg"><option value="">Semua grup</option>'+groups.map(function(g){return'<option>'+esc(g)+'</option>'}).join('')+'</select><select id="fr"><option value="">Semua pengingat</option>'+Object.keys(RC).map(function(k){return'<option>'+k+'</option>'}).join('')+'</select><input type="search" id="fq" placeholder="Cari unit / model\u2026"><span class="rg" id="rg"></span></div>'+
      '<div class="scroll"><table id="tb"></table></div><div class="note">Sisa = HM/KM service berikutnya \u2212 HM/KM terakhir terinput. Estimasi tanggal memakai rata-rata HM/KM per hari tiap unit.</div></div>';
     var g=$('#fg'),r=$('#fr'),q=$('#fq');g.value=st.g;r.value=st.rm;q.value=st.q;
     function rows(){return ST.filter(function(x){return(!st.g||x.group_name==st.g)&&(!st.rm||x.reminder==st.rm)&&(!st.q||(x.unit_id+' '+(x.model||'')).toLowerCase().indexOf(st.q)>=0)})
       .sort(function(a,b){var x=a.remaining_days==null?1e9:a.remaining_days,y=b.remaining_days==null?1e9:b.remaining_days;return x-y})}
     function t(){var R=rows();$('#rg').textContent=R.length+' unit';
-      $('#tb').innerHTML='<tr><th>Unit</th><th>Model</th><th>Grup</th><th>HM/KM sekarang</th><th>Service terakhir</th><th>Berikutnya</th><th>Sisa</th><th>Hari</th><th>Pengingat</th><th>Estimasi</th></tr>'+
+      $('#tb').innerHTML='<tr><th>Unit</th><th>SN</th><th>Model</th><th>Grup</th><th>HM/KM sekarang</th><th>Service terakhir</th><th>Berikutnya</th><th>Sisa</th><th>Hari</th><th>Pengingat</th><th>Estimasi</th></tr>'+
        R.map(function(x){var u=x.meter_type=='KM'?'KM':'HM';
-        return'<tr><td><b>'+esc(x.unit_id)+'</b></td><td>'+esc(x.model||'')+'</td><td>'+esc(x.group_name||'')+'</td>'+
+        return'<tr><td><b>'+esc(x.unit_id)+'</b></td><td>'+esc(PMS_SN[x.unit_id]||'')+'</td><td>'+esc(x.model||'')+'</td><td>'+esc(x.group_name||'')+'</td>'+
          '<td>'+N0(x.current_meter)+' '+u+'<div class="note" style="margin:0">'+D8(x.update_date)+'</div></td>'+
          '<td>'+(x.no_service_history?'<span style="color:var(--mut)">belum ada</span>':N0(x.last_service_meter)+' <span style="color:var(--mut)">\u00b7 '+esc(x.last_service_type||'')+'</span>')+'<div class="note" style="margin:0">'+D8(x.last_service_date)+'</div></td>'+
          '<td><b>'+N0(x.next_service_meter)+' '+u+'</b> '+pill(x.next_service_type,'var(--blue)')+'</td>'+
          '<td style="text-align:right;color:'+(x.remaining<0?'var(--red)':'inherit')+'">'+N0(x.remaining)+'</td><td style="text-align:right">'+N1(x.remaining_days)+'</td>'+
          '<td>'+pill(x.reminder,RC[x.reminder])+'</td><td>'+D8(x.est_plan_date)+'</td></tr>'}).join('')||'<tr><td colspan="10" style="color:var(--mut)">Tidak ada data.</td></tr>'}
     g.onchange=function(){st.g=g.value;t()};r.onchange=function(){st.rm=r.value;t()};q.oninput=function(){st.q=q.value.toLowerCase();t()};
-    $('#wa').onclick=function(){var L=ST.filter(function(x){return x.reminder=='OVERDUE'||x.reminder=='BESOK'}).sort(function(a,b){return a.remaining_days-b.remaining_days});
-      var s='*PLAN SERVICE '+D8(tom).toUpperCase()+'*\n'+(L.length?L.map(function(x,i){return(i+1)+'. '+x.unit_id+' \u2013 '+(x.next_service_type||'')+' ('+N0(x.next_service_meter)+' '+(x.meter_type=='KM'?'KM':'HM')+')'+(x.remaining<0?' \u2013 OVERDUE '+N0(-x.remaining):' \u2013 sisa '+N0(x.remaining))}).join('\n'):'Tidak ada service jatuh tempo.');
-      copy(s,$('#wa'))};
+    $('#wa').onclick=function(){var L=rows(),G='14532D',serial=function(d){return d?Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5+25569:''},
+        S={ttl:{b:1,sz:16,c:G},sub:{c:'5D6B84',sz:10},hd:{b:1,c:'FFFFFF',bg:G,al:'center',wr:1,bd:1,bc:G},hdl:{b:1,c:'FFFFFF',bg:G,al:'left',wr:1,bd:1,bc:G},t:{bd:1},c:{bd:1,al:'center'},n:{bd:1,al:'right',nf:'#,##0'},ns:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'},dt:{bd:1,al:'center',nf:'dd mmm yyyy'}},
+        RS={OVERDUE:{bd:1,al:'center',b:1,bg:'FBE0E0',c:'A12222'},BESOK:{bd:1,al:'center',b:1,bg:'FFE9B8',c:'8A5A00'},'MINGGU INI':{bd:1,al:'center',b:1,bg:'FFF1D6',c:'8A5A00'}},
+        H=['No','Unit','SN','Model','Grup','HM/KM sekarang','Tgl update','Service terakhir','Meter service terakhir','Tgl service terakhir','Service berikutnya','Meter berikutnya','Sisa HM/KM','Sisa hari','Pengingat','Estimasi tanggal'],
+        fl=[st.g?'Grup '+st.g:'',st.rm?'Pengingat '+st.rm:'',st.q?'cari "'+st.q+'"':''].filter(Boolean).join(', ')||'Semua unit',
+        R=[[{v:'Jadwal Service per Unit',s:S.ttl}],[{v:'Filter: '+fl+'  ·  '+L.length+' unit  ·  Dibuat '+D8(today),s:S.sub}],[],H.map(function(h,i){return{v:h,s:i>=1&&i<=4?S.hdl:S.hd}})];
+      L.forEach(function(x,i){var u=x.meter_type=='KM'?'KM':'HM',nv=function(v){return v==null||v===''?'':Number(v)};
+        R.push([{v:i+1,s:S.c},{v:x.unit_id,s:{b:1,bd:1}},{v:PMS_SN[x.unit_id]||'',s:S.t},{v:x.model||'',s:S.t},{v:x.group_name||'',s:S.t},{v:nv(x.current_meter),s:S.n},{v:serial(x.update_date),s:S.dt},
+          {v:x.no_service_history?'belum ada':(x.last_service_type||''),s:S.c},{v:x.no_service_history?'':nv(x.last_service_meter),s:S.n},{v:x.no_service_history?'':serial(x.last_service_date),s:S.dt},
+          {v:x.next_service_type||'',s:S.c},{v:nv(x.next_service_meter),s:S.n},{v:nv(x.remaining),s:S.ns},{v:x.remaining_days==null?'':Math.round(Number(x.remaining_days)),s:S.ns},{v:x.reminder||'',s:RS[x.reminder]||S.c},{v:serial(x.est_plan_date),s:S.dt}])});
+      PMS_XLSX.save([{name:'Jadwal Service',tab:G,cols:[6,16,18,18,14,16,14,14,16,16,14,16,14,10,18,16],rows:R,heights:{3:34},freeze:{r:4,c:2},filter:'A4:P'+Math.max(5,R.length)}],'Jadwal_Service_'+today+'.xlsx')};
     t();
   }
 
@@ -1044,8 +1065,8 @@ function draw(ST,FC,AC,PF){
       $('#rg').textContent=R.length+' service';var by={},ord=[];
       R.forEach(function(x){var k=x.remaining<0&&x.est_plan_date<today?'OVERDUE':x.est_plan_date.slice(0,7);if(!by[k]){by[k]=[];ord.push(k)}by[k].push(x)});
       $('#cal').innerHTML=ord.length?ord.map(function(k){var t=k=='OVERDUE'?'Overdue (sudah lewat jadwal)':BLN[+k.slice(5,7)-1]+' '+k.slice(0,4);
-        return'<div class="ct" style="margin-top:12px">'+t+' <span class="rg">'+by[k].length+' service</span></div><div class="scroll"><table><tr><th>Estimasi</th><th>Unit</th><th>Model</th><th>Service</th><th>Meter rencana</th><th>Sisa</th></tr>'+
-         by[k].map(function(x){return'<tr><td>'+D8(x.est_plan_date)+'</td><td><b>'+esc(x.unit_id)+'</b></td><td>'+esc(x.model||'')+'</td><td>'+pill(x.ps_type,'var(--blue)')+'</td><td>'+N0(x.plan_meter)+'</td><td style="text-align:right;color:'+(x.remaining<0?'var(--red)':'inherit')+'">'+N0(x.remaining)+'</td></tr>'}).join('')+'</table></div>'}).join(''):'<div style="color:var(--mut);padding:12px">Tidak ada service pada rentang ini.</div>'}
+        return'<div class="ct" style="margin-top:12px">'+t+' <span class="rg">'+by[k].length+' service</span></div><div class="scroll"><table><tr><th>Estimasi</th><th>Unit</th><th>SN</th><th>Model</th><th>Service</th><th>Meter rencana</th><th>Sisa</th></tr>'+
+         by[k].map(function(x){return'<tr><td>'+D8(x.est_plan_date)+'</td><td><b>'+esc(x.unit_id)+'</b></td><td>'+esc(PMS_SN[x.unit_id]||'')+'</td><td>'+esc(x.model||'')+'</td><td>'+pill(x.ps_type,'var(--blue)')+'</td><td>'+N0(x.plan_meter)+'</td><td style="text-align:right;color:'+(x.remaining<0?'var(--red)':'inherit')+'">'+N0(x.remaining)+'</td></tr>'}).join('')+'</table></div>'}).join(''):'<div style="color:var(--mut);padding:12px">Tidak ada service pada rentang ini.</div>'}
     sp.onchange=function(){st.span=sp.value;c()};g.onchange=function(){st.g=g.value;c()};q.oninput=function(){st.q=q.value.toLowerCase();c()};c();
   }
 
@@ -1174,13 +1195,13 @@ function draw(ST,FC,AC,PF){
       if(r2.length<=3)r2.push([{v:'Tidak ada service terjadwal pada periode & model yang dipilih.',s:S.sub}]);
       var sh2={name:'Kalender Service',tab:BAND,cols:cols2,rows:r2,merges:mg,heights:ht,freeze:{c:1,r:0}};
       /* --- sheet 3: daftar service --- */
-      var r3=title('Daftar Service Schedule'),H3=['No','Model','Unit','Grup','Jenis PS','HM/KM rencana','Sisa HM/KM','Hari lagi','Estimasi tanggal','Bulan','Status'];
-      r3.push(H3.map(function(h,i){return{v:h,s:i>=1&&i<=4?S.hdl:S.hd}}));var hr3=r3.length;
+      var r3=title('Daftar Service Schedule'),H3=['No','Model','Unit','SN','Grup','Jenis PS','HM/KM rencana','Sisa HM/KM','Hari lagi','Estimasi tanggal','Bulan','Status'];
+      r3.push(H3.map(function(h,i){return{v:h,s:i>=1&&i<=5?S.hdl:S.hd}}));var hr3=r3.length;
       SV.slice().sort(function(a,b){return a.model<b.model?-1:a.model>b.model?1:a.date<b.date?-1:a.date>b.date?1:a.unit<b.unit?-1:1}).forEach(function(x,i){
         var st3=x.late?'OVERDUE':(x.days!=null&&x.days<=7?'MINGGU INI':'SCHEDULE');
-        r3.push([{v:i+1,s:S.c},{v:x.model,s:S.t},{v:x.unit,s:{b:1,bd:1}},{v:x.grp,s:S.t},{v:x.ps,s:S.c},{v:x.meter==null?'':Number(x.meter),s:S.n},{v:x.rem==null?'':Number(x.rem),s:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'}},{v:x.days==null?'':Math.round(Number(x.days)),s:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'}},
+        r3.push([{v:i+1,s:S.c},{v:x.model,s:S.t},{v:x.unit,s:{b:1,bd:1}},{v:PMS_SN[x.unit]||'',s:S.t},{v:x.grp,s:S.t},{v:x.ps,s:S.c},{v:x.meter==null?'':Number(x.meter),s:S.n},{v:x.rem==null?'':Number(x.rem),s:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'}},{v:x.days==null?'':Math.round(Number(x.days)),s:{bd:1,al:'right',nf:'#,##0;[Red]-#,##0'}},
           {v:serial(x.date),s:S.dt},{v:BLN[+x.date.slice(5,7)-1]+' '+x.date.slice(0,4),s:S.c},{v:st3,s:x.late?S.late:st3==='MINGGU INI'?{bd:1,al:'center',bg:'FFF1D6',c:'8A5A00',b:1}:S.c}])});
-      var sh3={name:'Daftar Service',tab:'1F9D55',cols:[6,18,15,15,10,15,13,10,17,16,16],rows:r3,freeze:{r:hr3,c:3},filter:'A'+hr3+':K'+Math.max(hr3+1,r3.length)};
+      var sh3={name:'Daftar Service',tab:'1F9D55',cols:[6,18,15,18,15,10,15,13,10,17,16,16],rows:r3,freeze:{r:hr3,c:3},filter:'A'+hr3+':L'+Math.max(hr3+1,r3.length)};
       /* --- sheet 4: kebutuhan part per model --- */
       var r4=title('Forecast Part per Model'),mg4=[],ht4={},last4=3+N,any=false;
       if(st.pu||st.q)r4[1]=[{v:r4[1][0].v+'  ·  Filter: '+(st.pu?'UOM '+st.pu+' ':'')+(st.q?'cari "'+st.q+'"':''),s:S.sub}];
@@ -2205,7 +2226,7 @@ function pComp(D){var R=D.rows,ys={};R.forEach(function(r){ys[r.y]=1});var yl=Ob
   $('#fu').innerHTML='<option value="">All unit IDs ('+us.length+')</option>'+us.map(function(u){return'<option'+(st.u==u?' selected':'')+'>'+esc(u)+'</option>'}).join('')}
  function draw(){filters();var kf=function(r){return st.v=='c'?r.c:r.s},NM=st.v=='c'?'Component':'System',a=base(),C=cnt(a,kf),F=(function(){var s={};a.forEach(function(r){if(r.ck)s[r.ck]=1});return Object.keys(s).length})(),Hh=a.reduce(function(s,r){return s+r.h},0),UL=cnt(a,function(r){return r.u}),GL=cnt(a,function(r){return r.g||'(none)'}),uset={};a.forEach(function(r){uset[r.u]=1});
   $('#rg').textContent=dated()?((st.f||'…')+' → '+(st.t||'…')):((st.w?'Week '+st.w+' • ':'')+(st.mo?MN[st.mo-1]+' ':'')+st.y)+(st.g?' • '+st.g:'')+(st.u?' • '+st.u:'');
-  var um=a.filter(function(r){return r.s=='Unmapped'}),ums={};um.forEach(function(r){ums[r.c]=1});$('#wn').style.display=um.length?'':'none';$('#wn').innerHTML='<b>'+Object.keys(ums).length+' component name(s) not in Ref_ComponentSystem</b> (shown as "Unmapped"): '+esc(Object.keys(ums).slice(0,6).join(', '))+' – add them to that sheet.';
+  var um=a.filter(function(r){return r.s=='Unmapped'}),ums={};um.forEach(function(r){ums[r.c]=1});$('#wn').style.display='none';
   var cd=function(l,v,s,c,x){return card(l,v,s,c,x)};
   $('#k').innerHTML=cd('Component Failures',F,'unique failure events','#d64545','var(--red)')+cd('Different '+NM+'s',C.length,'types that failed','#2f6fe4')+cd('Units Affected',Object.keys(uset).length,'unit IDs','#0e8a8f')+cd('Downtime',n(Hh)+' h',F?n(Hh/F,1)+' h per failure':'–','#c9810a')+cd('Most Frequent',C[0]?esc(C[0].k):'–',C[0]?C[0].n+'× • '+(F?Math.round(C[0].n/F*100):0)+'% of failures':'','#7c4dcc')+cd('Worst Unit',UL[0]?esc(UL[0].k):'–',UL[0]?UL[0].n+' failures':'','#d64545');
   $('#c1').innerHTML=C.length?hbars(C.slice(0,15).map(function(o){return[o.k,o.n,o.h]}),'var(--red)',1):'<div class="note">No failures for this filter.</div>';
@@ -2275,7 +2296,17 @@ function pGreasing(D){GR.ym=D.ym;var tl=[];D.rows.forEach(function(x){if(tl.inde
  var hd='<tr><th>No</th><th>Unit</th>',i;for(i=1;i<=D.dim;i++)hd+='<th class="c">'+i+'</th>';hd+='<th class="n">Sched.</th><th class="n">Done</th><th class="n">Complete</th><th class="n">Missing</th><th class="n">Plan kg</th><th class="n">Used kg</th></tr>';
  var body='',lt=null;R.forEach(function(x){if(x.t!=lt){lt=x.t;body+='<tr class="tb"><td colspan="'+(D.dim+8)+'">'+esc(x.t)+'</td></tr>'}
   body+='<tr><td class="n">'+x.n+'</td><td class="u">'+esc(x.u)+'</td>'+x.days.map(function(s,j){var c=['','p1','p2','p3','p4'][s];return'<td class="c '+c+(j+1==D.asd?' asof':'')+'">'+(s==2||s==4?'&#10003;':'')+'</td>'}).join('')+'<td class="n">'+x.sch+'</td><td class="n">'+x.done+'</td><td class="pc '+(x.pct==null?'':x.pct>=1?'ok':'bad')+'">'+(x.pct==null?'–':n(x.pct*100,1)+'%')+'</td><td class="pc '+(x.pct==null?'':x.pct>=1?'ok':'bad')+'">'+(x.pct==null?'–':n((1-x.pct)*100,1)+'%')+'</td><td class="n">'+n(x.pk,1)+'</td><td class="n">'+(x.uk?n(x.uk,1):'–')+'</td></tr>'});
- $('#gtb').innerHTML=hd+(R.length?body:'<tr><td colspan="9" style="color:var(--mut)">No units in Greasing_Plan.</td></tr>')}
+ $('#gtb').innerHTML=hd+(R.length?body:'<tr><td colspan="9" style="color:var(--mut)">No units in Greasing_Plan.</td></tr>');
+ var FR=(D.fc||[]).filter(function(x){return GR.t=='*'||x.t==GR.t}).sort(function(a,b){return tl.indexOf(a.t)-tl.indexOf(b.t)||a.n-b.n}),FM=D.fcm||[],mi=GR.fm==null||GR.fm>=FM.length?0:GR.fm,
+ tc=FM.map(function(_,i){var c=0,k=0;FR.forEach(function(x){c+=x.m[i].d.length;k+=x.m[i].kg});return{c:c,k:k}});
+ var cards=tc.map(function(c,i){var on=i==mi;return'<button data-fm="'+i+'" style="flex:1;min-width:104px;cursor:pointer;text-align:left;font:inherit;color:inherit;border:2px solid '+(on?'#14532d':'var(--bd,#e6e9f0)')+';background:'+(on?'rgba(20,83,45,.14)':'transparent')+';border-radius:10px;padding:8px 12px"><div class="sub">'+esc(FM[i])+'</div><div style="font-size:19px;font-weight:800;color:#14532d">'+n(c.k,1)+' kg</div><div class="sub">'+c.c+'× greasing</div></button>'}).join('');
+ var fb='',fl=null,tt=0,tk=0;
+ FR.forEach(function(x){var m=x.m[mi];if(x.t!=fl){fl=x.t;fb+='<tr class="tb"><td colspan="5">'+esc(x.t)+'</td></tr>'}tt+=m.d.length;tk+=m.kg;
+  fb+='<tr><td class="n">'+x.n+'</td><td class="u">'+esc(x.u)+'</td><td style="white-space:normal">'+(m.d.length?m.d.join(', '):'<span style="color:var(--mut)">–</span>')+'</td><td class="n">'+(m.d.length||'–')+'</td><td class="n">'+(m.kg?n(m.kg,1):'–')+'</td></tr>'});
+ fb+='<tr class="tb"><td colspan="3">TOTAL – '+esc(FM[mi]||'')+'</td><td class="n">'+tt+'</td><td class="n">'+n(tk,1)+'</td></tr>';
+ var old=document.getElementById('gfc');if(old)old.remove();
+ $('#view').insertAdjacentHTML('beforeend','<div class="card" id="gfc"><div class="ct">Forecast Grease<span class="leg">pilih bulan</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+cards+'</div><style>#gfc .gt th,#gfc .gt .tb td{background:#14532d;color:#fff}</style><div class="scroll">'+(FR.length?'<table class="gt"><tr><th>No</th><th>Unit</th><th>Tanggal greasing</th><th class="n">Kali</th><th class="n">Kg</th></tr>'+fb+'</table>':'<div class="note">Belum ada unit di plan greasing.</div>')+'</div></div>');
+ $('#gfc').onclick=function(e){var b=e.target.closest('[data-fm]');if(!b)return;GR.fm=+b.dataset.fm;pGreasing(D)}}
 
 /* ================= FUEL ================= */
 function pFuel(D){var mode='unit',idx=-1;
@@ -2332,11 +2363,11 @@ function pUnit(D){var st={mode:'M',per:null},cat='ALL',sortBy='pa',view='cards',
  draw()}
 
 /* ================= GENERIC SHEET TABLE ================= */
-function pSheet(D){var q='',lim=300;
+function pSheet(D){var q='',lim=300;var hc=/^unit.?master$/i.test(D.name||'')?D.h.indexOf('Last_Meter'):-1,HH=hc>0?D.h.slice(0,hc):D.h,cv=function(r){return hc>0?r.slice(0,hc):r};
  $('#view').innerHTML='<div class="bar"><input type="search" id="q" placeholder="Search in '+esc(D.name)+'&hellip;"><span class="rg" id="cnt"></span></div><div class="card"><div class="scroll"><table id="tb"></table></div><div class="note" id="more"></div></div>';
  function draw(){var f=q?D.rows.filter(function(r){return r.some(function(c){return String(c).toLowerCase().indexOf(q)>=0})}):D.rows,show=f.slice(0,lim);
   $('#cnt').textContent=f.length+' of '+D.total+' rows';
-  $('#tb').innerHTML='<tr>'+D.h.map(function(h){return'<th>'+esc(h)+'</th>'}).join('')+'</tr>'+(show.length?show.map(function(r){return'<tr>'+r.map(function(c){return'<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join(''):'<tr><td colspan="'+D.h.length+'" style="color:var(--mut)">No data yet in this sheet.</td></tr>');
+  $('#tb').innerHTML='<tr>'+HH.map(function(h){return'<th>'+esc(h)+'</th>'}).join('')+'</tr>'+(show.length?show.map(function(r){return'<tr>'+cv(r).map(function(c){return'<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join(''):'<tr><td colspan="'+HH.length+'" style="color:var(--mut)">No data yet in this sheet.</td></tr>');
   $('#more').innerHTML=f.length>lim?'Showing first '+lim+' rows – refine the search to see more. <a style="color:var(--acc);cursor:pointer" id="sm">Show 300 more</a>':'';var sm=$('#sm');if(sm)sm.onclick=function(){lim+=300;draw()}}
  $('#q').oninput=function(e){q=e.target.value.toLowerCase();lim=300;draw()};draw()}
 
