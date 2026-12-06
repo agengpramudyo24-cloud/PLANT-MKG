@@ -1163,11 +1163,11 @@ function draw(ST,FC,AC,PF){
     var fx1=function(v){return Number(v).toLocaleString('id-ID',{maximumFractionDigits:1})};
     function oliRender(){var DR=+st.dr>0?+st.dr:209,R=oilRows(mon,function(m){return!st.pmm.length||st.pmm.indexOf(m)>=0}),tl=0,tdr=0,old=document.getElementById('oli');if(old)old.remove();
       var body=R.map(function(r){var dr=Math.ceil(r.qty/DR-1e-9);tl+=r.qty;tdr+=dr;return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+(r.o.length?'<div class="note" style="margin:0">'+esc(r.o.join(' · '))+'</div>':'')+'</td><td style="text-align:right">'+fx1(r.qty)+'</td></tr>'}).join('');
-      $('#pg').insertAdjacentHTML('beforeend','<div class="card" id="oli"><div class="ct">Total Oli per PN</div>'+
+      $('#pg').insertAdjacentHTML('beforeend','<div class="card" id="oli"><div class="ct">Summary Oil</div>'+
         '<div class="scroll"><table><tr><th>Part number</th><th>Deskripsi</th><th style="text-align:right">Total liter</th></tr>'+
         (body||'<tr><td colspan="3" style="color:var(--mut)">Tidak ada oli (satuan Liter) pada periode ini.</td></tr>')+
-        (R.length?'<tr style="font-weight:700"><td colspan="2">TOTAL</td><td style="text-align:right">'+fx1(tl)+'</td></tr>':'')+'</table></div>'+
-        '<div class="note">Hanya part dengan UOM L / Liter. Jumlah drum (1 drum = 209 liter, dibulatkan) ada di Excel, sheet "Oli per PN".</div></div>');
+        '</table></div>'+
+        '</div>');
 }
     function t(){var N=+st.pn,si=opts.indexOf(st.pm);mon=[];for(var i=0;i<N;i++){var d=new Date(+st.pm.slice(0,4),+st.pm.slice(5,7)-1+i,1);mon.push(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2))}
       $('#prd').textContent='Periode: '+lab(mon[0])+(N>1?' \u2013 '+lab(mon[N-1]):'');
@@ -1229,12 +1229,12 @@ function draw(ST,FC,AC,PF){
       if(mwith.length>1)pblock('TOTAL SEMUA MODEL (per part number)',aggPF(mon,function(z){return inM(z)}));
       ML.forEach(function(m){pblock(m,aggPF(mon,function(z){return z===m}))});
       if(!any)r4.push([{v:'Tidak ada forecast part pada periode & model yang dipilih.',s:S.sub}]);
-      var DR=+st.dr>0?+st.dr:209,OR=oilRows(mon,inM),r5=title('Total Oli per PN – Jumlah Drum'),tl5=0,td5=0;
+      var DR=+st.dr>0?+st.dr:209,OR=oilRows(mon,inM),r5=title('Summary Oil'),tl5=0,td5=0;
       r5[1]=[{v:r5[1][0].v+'  ·  1 drum = '+DR+' liter  ·  drum dibulatkan ke atas per PN',s:S.sub}];
       var h5=[{v:'Part number',s:S.hdl},{v:'Deskripsi',s:S.hdl}];mon.forEach(function(k){h5.push({v:lab(k)+' (L)',s:S.hd})});['Total liter','Drum (desimal)','Drum (dibulatkan)','Liter setelah dibulatkan'].forEach(function(h){h5.push({v:h,s:S.hd})});r5.push(h5);
       OR.forEach(function(p){var dr=Math.ceil(p.qty/DR-1e-9);tl5+=p.qty;td5+=dr;var row=[{v:p.pn,s:{bd:1,b:1}},{v:p.dl.join(' / '),s:S.tw}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.qty,s:S.totn},{v:Math.round(p.qty/DR*10)/10,s:{bd:1,al:'right',nf:'#,##0.0'}},{v:dr,s:{bd:1,al:'center',b:1,bg:LB,c:NAVY}},{v:dr*DR,s:S.q});if(p.dl.length>1)ht5[r5.length]=Math.min(60,16*p.dl.length+4);r5.push(row)});
-      if(OR.length){var tr5=[{v:'TOTAL',s:S.totl},{v:'',s:S.totl}];mon.forEach(function(k,i){tr5.push({v:OR.reduce(function(a,p){return a+p.mo[i]},0)||'',s:S.totn})});tr5.push({v:tl5,s:S.totn},{v:Math.round(tl5/DR*10)/10,s:S.totn},{v:td5,s:S.tot},{v:td5*DR,s:S.totn});r5.push(tr5)}else r5.push([{v:'Tidak ada oli (satuan Liter) pada periode & model yang dipilih.',s:S.sub}]);
-      var sh5={name:'Oli per PN',tab:'14532D',cols:[20,40].concat(mon.map(function(){return 13})).concat([13,14,16,20]),rows:r5,heights:ht5,freeze:{c:2,r:4}};
+      if(!OR.length)r5.push([{v:'Tidak ada oli (satuan Liter) pada periode & model yang dipilih.',s:S.sub}]);
+      var sh5={name:'Summary Oil',tab:'14532D',cols:[20,40].concat(mon.map(function(){return 13})).concat([13,14,16,20]),rows:r5,heights:ht5,freeze:{c:2,r:4}};
       var sh4={name:'Forecast Part',tab:'C9810A',cols:[20,42,9].concat(mon.map(function(){return 12})).concat([12]),rows:r4,merges:mg4,heights:ht4,freeze:{c:2,r:0}};
       sh1.heights=sh1.heights||{};
       var fn='Forecast_Service_'+per.replace(/ – /g,'_sd_').replace(/\s/g,'')+(sel.length&&sel.length<=3?'_'+sel.join('-').replace(/[^\w\-]+/g,''):sel.length?'_'+sel.length+'model':'')+'.xlsx';
