@@ -1150,15 +1150,32 @@ function draw(ST,FC,AC,PF){
      '<input type="search" id="fq" placeholder="Cari part number / deskripsi\u2026"><span class="rg" id="rg"></span></div><div id="prd" class="note" style="margin:0 0 6px"></div><div class="scroll"><table id="tb"></table></div>'+
      '<div class="note">Kebutuhan = jumlah service yang jatuh pada bulan itu (menurut estimasi tanggal) \u00d7 qty part per jenis PS. Service yang sudah lewat jadwal dihitung di bulan berjalan.</div></div>';
     var n=$('#fn'),m=$('#fm'),q=$('#fq'),fu=$('#fu');n.value=st.pn;m.value=st.pm;fu.value=st.pu||'';q.value=st.q;var cur=[],mon=[];
+    /* total per part number (PN) + satuan: nama deskripsi yang berbeda untuk PN yang sama digabung */
+    function aggPF(ml2,modelOk){var by={};
+      PF.forEach(function(x){var mi=ml2.indexOf(x.plan_year+'-'+('0'+x.plan_month).slice(-2));if(mi<0||!modelOk(x.model)||(st.pu&&(x.uom||'(kosong)').toUpperCase()!=st.pu))return;
+        var pk=String(x.part_number||'').toUpperCase().replace(/[^A-Z0-9]/g,'')+'|'+String(x.uom||'').toUpperCase(),r=by[pk]||(by[pk]={pn:x.part_number,u:x.uom,qty:0,mo:ml2.map(function(){return 0}),ds:{},det:{}}),qv=Number(x.qty_total),d=x.description||'';
+        r.qty+=qv;r.mo[mi]+=qv;r.ds[d]=(r.ds[d]||0)+qv;var dk=x.model+' '+x.ps_type,o=r.det[dk]||(r.det[dk]={});o[mi]=Math.max(o[mi]||0,Number(x.services))});
+      return Object.keys(by).map(function(k){var r=by[k];r.dl=Object.keys(r.ds).filter(Boolean).sort(function(a,b){return r.ds[b]-r.ds[a]});r.d=r.dl[0]||'';r.o=r.dl.slice(1);
+        r.sv=Object.keys(r.det).map(function(k2){var t=0;for(var z in r.det[k2])t+=r.det[k2][z];return k2+' ×'+t});return r})
+       .filter(function(r){return!st.q||(r.pn+' '+r.dl.join(' ')).toLowerCase().indexOf(st.q)>=0}).sort(function(a,b){return a.d>b.d?1:a.d<b.d?-1:0})}
+    var isL=function(u){return /^(L|LT|LTR|LITER|LITRE)$/i.test(String(u||'').trim())};
+    function oilRows(ml2,okm){var sv=st.pu;st.pu='';var r=aggPF(ml2,okm).filter(function(x){return isL(x.u)});st.pu=sv;return r}
+    var fx1=function(v){return Number(v).toLocaleString('id-ID',{maximumFractionDigits:1})};
+    function oliRender(){var DR=+st.dr>0?+st.dr:209,R=oilRows(mon,function(m){return!st.pmm.length||st.pmm.indexOf(m)>=0}),tl=0,tdr=0,old=document.getElementById('oli');if(old)old.remove();
+      var body=R.map(function(r){var dr=Math.ceil(r.qty/DR-1e-9);tl+=r.qty;tdr+=dr;return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+(r.o.length?'<div class="note" style="margin:0">'+esc(r.o.join(' · '))+'</div>':'')+'</td><td style="text-align:right">'+fx1(r.qty)+'</td></tr>'}).join('');
+      $('#pg').insertAdjacentHTML('beforeend','<div class="card" id="oli"><div class="ct">Total Oli per PN</div>'+
+        '<div class="scroll"><table><tr><th>Part number</th><th>Deskripsi</th><th style="text-align:right">Total liter</th></tr>'+
+        (body||'<tr><td colspan="3" style="color:var(--mut)">Tidak ada oli (satuan Liter) pada periode ini.</td></tr>')+
+        (R.length?'<tr style="font-weight:700"><td colspan="2">TOTAL</td><td style="text-align:right">'+fx1(tl)+'</td></tr>':'')+'</table></div>'+
+        '<div class="note">Hanya part dengan UOM L / Liter. Jumlah drum (1 drum = 209 liter, dibulatkan) ada di Excel, sheet "Oli per PN".</div></div>');
+}
     function t(){var N=+st.pn,si=opts.indexOf(st.pm);mon=[];for(var i=0;i<N;i++){var d=new Date(+st.pm.slice(0,4),+st.pm.slice(5,7)-1+i,1);mon.push(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2))}
       $('#prd').textContent='Periode: '+lab(mon[0])+(N>1?' \u2013 '+lab(mon[N-1]):'');
-      var by={};PF.forEach(function(x){var k=x.plan_year+'-'+('0'+x.plan_month).slice(-2);var mi=mon.indexOf(k);if(mi<0||(st.pmm.length&&st.pmm.indexOf(x.model)<0)||(st.pu&&(x.uom||'(kosong)').toUpperCase()!=st.pu))return;
-        var key=x.part_number+'|'+(x.description||'')+'|'+(x.uom||'');var r=by[key]||(by[key]={pn:x.part_number,d:x.description,u:x.uom,qty:0,mo:mon.map(function(){return 0}),det:{}});var qv=Number(x.qty_total);r.qty+=qv;r.mo[mi]+=qv;var dk=x.model+' '+x.ps_type;r.det[dk]=(r.det[dk]||0)+Number(x.services)});
-      cur=Object.keys(by).map(function(k){return by[k]}).filter(function(r){return!st.q||(r.pn+' '+(r.d||'')).toLowerCase().indexOf(st.q)>=0}).sort(function(a,b){return(a.d||'')>(b.d||'')?1:-1});
+      cur=aggPF(mon,function(m){return!st.pmm.length||st.pmm.indexOf(m)>=0});
       var cu={};cur.forEach(function(r){var k=ulab((r.u||'(kosong)').toUpperCase());if(k==='Liter')return;cu[k]=(cu[k]||0)+1});$('#rg').textContent=cur.length+' part'+(cur.length?' ('+Object.keys(cu).map(function(k){return k+' '+cu[k]}).join(' \u00b7 ')+')':'');
       var head='<tr><th>Part number</th><th>Deskripsi</th><th>UOM</th><th style="text-align:right">'+(N>1?'Total':'Qty')+'</th>'+(N>1?mon.map(function(k){return'<th style="text-align:right">'+sl(k)+'</th>'}).join(''):'<th>Untuk service</th>')+'</tr>';
-      $('#tb').innerHTML=head+(cur.map(function(r){return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+'</td><td>'+esc(r.u||'-')+'</td><td style="text-align:right"><b>'+nq(r.qty)+'</b></td>'+
-        (N>1?r.mo.map(function(v){return'<td style="text-align:right;color:'+(v?'inherit':'var(--mut)')+'">'+(v?nq(v):'\u00b7')+'</td>'}).join(''):'<td style="color:var(--mut)">'+esc(Object.keys(r.det).map(function(k){return k+' \u00d7'+r.det[k]}).join(', '))+'</td>')+'</tr>'}).join('')||'<tr><td colspan="'+(N>1?4+N:5)+'" style="color:var(--mut)">Tidak ada kebutuhan part pada periode ini.</td></tr>')}
+      $('#tb').innerHTML=head+(cur.map(function(r){return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+(r.o.length?'<div class="note" style="margin:0">'+esc(r.o.join(' · '))+'</div>':'')+'</td><td>'+esc(r.u||'-')+'</td><td style="text-align:right"><b>'+nq(r.qty)+'</b></td>'+
+        (N>1?r.mo.map(function(v){return'<td style="text-align:right;color:'+(v?'inherit':'var(--mut)')+'">'+(v?nq(v):'\u00b7')+'</td>'}).join(''):'<td style="color:var(--mut)">'+esc(r.sv.join(', '))+'</td>')+'</tr>'}).join('')||'<tr><td colspan="'+(N>1?4+N:5)+'" style="color:var(--mut)">Tidak ada kebutuhan part pada periode ini.</td></tr>');oliRender()}
     /* ---------- Unduh Excel: kalender service per model & unit + kebutuhan part ---------- */
     function exportXlsx(){
       var N=mon.length,sel=st.pmm||[],inM=function(x){return!sel.length||sel.indexOf(x)>=0},ML=ml.filter(inM),
@@ -1203,21 +1220,27 @@ function draw(ST,FC,AC,PF){
           {v:serial(x.date),s:S.dt},{v:BLN[+x.date.slice(5,7)-1]+' '+x.date.slice(0,4),s:S.c},{v:st3,s:x.late?S.late:st3==='MINGGU INI'?{bd:1,al:'center',bg:'FFF1D6',c:'8A5A00',b:1}:S.c}])});
       var sh3={name:'Daftar Service',tab:'1F9D55',cols:[6,18,15,18,15,10,15,13,10,17,16,16],rows:r3,freeze:{r:hr3,c:3},filter:'A'+hr3+':L'+Math.max(hr3+1,r3.length)};
       /* --- sheet 4: kebutuhan part per model --- */
-      var r4=title('Forecast Part per Model'),mg4=[],ht4={},last4=3+N,any=false;
+      var ht5={},r4=title('Forecast Part per Model'),mg4=[],ht4={},last4=3+N,any=false;
       if(st.pu||st.q)r4[1]=[{v:r4[1][0].v+'  ·  Filter: '+(st.pu?'UOM '+st.pu+' ':'')+(st.q?'cari "'+st.q+'"':''),s:S.sub}];
-      ML.forEach(function(m){var by={},ks=[];PF.forEach(function(x){if(x.model!==m)return;var mi=mon.indexOf(x.plan_year+'-'+('0'+x.plan_month).slice(-2));if(mi<0)return;if(st.pu&&(x.uom||'(kosong)').toUpperCase()!=st.pu)return;if(st.q&&(x.part_number+' '+(x.description||'')).toLowerCase().indexOf(st.q)<0)return;
-          var key=x.part_number+'|'+(x.description||'')+'|'+(x.uom||'');if(!by[key]){by[key]={pn:x.part_number,d:x.description||'',u:x.uom||'',mo:mon.map(function(){return 0}),t:0};ks.push(key)}by[key].mo[mi]+=Number(x.qty_total);by[key].t+=Number(x.qty_total)});
-        if(!ks.length)return;any=true;ks.sort(function(a,b){return by[a].d>by[b].d?1:by[a].d<by[b].d?-1:0});
-        var bi=r4.length;r4.push([{v:m+'   ·   '+ks.length+' part',s:S.band}]);for(var c=1;c<=last4;c++)r4[bi].push({v:'',s:S.band});mg4.push('A'+(bi+1)+':'+PMS_XLSX.colL(last4)+(bi+1));ht4[bi]=22;
+      function pblock(lbl,L){if(!L.length)return;any=true;var bi=r4.length;r4.push([{v:lbl+'   ·   '+L.length+' part',s:S.band}]);for(var c=1;c<=last4;c++)r4[bi].push({v:'',s:S.band});mg4.push('A'+(bi+1)+':'+PMS_XLSX.colL(last4)+(bi+1));ht4[bi]=22;
         var hr=[{v:'Part number',s:S.hdl},{v:'Deskripsi',s:S.hdl},{v:'UOM',s:S.hd}];mon.forEach(function(k){hr.push({v:lab(k),s:S.hd})});hr.push({v:'Total',s:S.hd});r4.push(hr);
-        ks.forEach(function(k){var p=by[k],row=[{v:p.pn,s:{bd:1}},{v:p.d,s:S.t},{v:p.u,s:S.c}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.t,s:S.totn});r4.push(row)});r4.push([])});
+        L.forEach(function(p){var row=[{v:p.pn,s:{bd:1,b:1}},{v:p.dl.join(' / '),s:S.tw},{v:p.u||'',s:S.c}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.qty,s:S.totn});if(p.dl.length>1)ht4[r4.length]=Math.min(60,16*p.dl.length+4);r4.push(row)});r4.push([])}
+      var mwith=ML.filter(function(m){return aggPF(mon,function(z){return z===m}).length});
+      if(mwith.length>1)pblock('TOTAL SEMUA MODEL (per part number)',aggPF(mon,function(z){return inM(z)}));
+      ML.forEach(function(m){pblock(m,aggPF(mon,function(z){return z===m}))});
       if(!any)r4.push([{v:'Tidak ada forecast part pada periode & model yang dipilih.',s:S.sub}]);
+      var DR=+st.dr>0?+st.dr:209,OR=oilRows(mon,inM),r5=title('Total Oli per PN – Jumlah Drum'),tl5=0,td5=0;
+      r5[1]=[{v:r5[1][0].v+'  ·  1 drum = '+DR+' liter  ·  drum dibulatkan ke atas per PN',s:S.sub}];
+      var h5=[{v:'Part number',s:S.hdl},{v:'Deskripsi',s:S.hdl}];mon.forEach(function(k){h5.push({v:lab(k)+' (L)',s:S.hd})});['Total liter','Drum (desimal)','Drum (dibulatkan)','Liter setelah dibulatkan'].forEach(function(h){h5.push({v:h,s:S.hd})});r5.push(h5);
+      OR.forEach(function(p){var dr=Math.ceil(p.qty/DR-1e-9);tl5+=p.qty;td5+=dr;var row=[{v:p.pn,s:{bd:1,b:1}},{v:p.dl.join(' / '),s:S.tw}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.qty,s:S.totn},{v:Math.round(p.qty/DR*10)/10,s:{bd:1,al:'right',nf:'#,##0.0'}},{v:dr,s:{bd:1,al:'center',b:1,bg:LB,c:NAVY}},{v:dr*DR,s:S.q});if(p.dl.length>1)ht5[r5.length]=Math.min(60,16*p.dl.length+4);r5.push(row)});
+      if(OR.length){var tr5=[{v:'TOTAL',s:S.totl},{v:'',s:S.totl}];mon.forEach(function(k,i){tr5.push({v:OR.reduce(function(a,p){return a+p.mo[i]},0)||'',s:S.totn})});tr5.push({v:tl5,s:S.totn},{v:Math.round(tl5/DR*10)/10,s:S.totn},{v:td5,s:S.tot},{v:td5*DR,s:S.totn});r5.push(tr5)}else r5.push([{v:'Tidak ada oli (satuan Liter) pada periode & model yang dipilih.',s:S.sub}]);
+      var sh5={name:'Oli per PN',tab:'14532D',cols:[20,40].concat(mon.map(function(){return 13})).concat([13,14,16,20]),rows:r5,heights:ht5,freeze:{c:2,r:4}};
       var sh4={name:'Forecast Part',tab:'C9810A',cols:[20,42,9].concat(mon.map(function(){return 12})).concat([12]),rows:r4,merges:mg4,heights:ht4,freeze:{c:2,r:0}};
       sh1.heights=sh1.heights||{};
       var fn='Forecast_Service_'+per.replace(/ – /g,'_sd_').replace(/\s/g,'')+(sel.length&&sel.length<=3?'_'+sel.join('-').replace(/[^\w\-]+/g,''):sel.length?'_'+sel.length+'model':'')+'.xlsx';
-      PMS_XLSX.save([sh1,sh2,sh3,sh4],fn)}
+      PMS_XLSX.save([sh1,sh2,sh3,sh4,sh5],fn)}
     n.onchange=function(){st.pn=n.value;t()};m.onchange=function(){st.pm=m.value;t()};msel($('#fo'),st.pmm.slice(),ml,function(a){st.pmm=a;t()},{ph:'Cari model…',all:'Semua model',n:'model dipilih'});$('#xd').onclick=exportXlsx;fu.onchange=function(){st.pu=fu.value;t()};q.oninput=function(){st.q=q.value.toLowerCase();t()};
-    $('#cp').onclick=function(){var N=mon.length;copy('KEBUTUHAN PART '+$('#prd').textContent.replace('Periode: ','').toUpperCase()+'\nPart number\tDeskripsi\tUOM\tTotal'+(N>1?'\t'+mon.map(sl).join('\t'):'')+'\n'+cur.map(function(r){return r.pn+'\t'+(r.d||'')+'\t'+(r.u||'')+'\t'+nq(r.qty)+(N>1?'\t'+r.mo.join('\t'):'')}).join('\n'),$('#cp'))};
+    $('#cp').onclick=function(){var N=mon.length;copy('KEBUTUHAN PART '+$('#prd').textContent.replace('Periode: ','').toUpperCase()+'\nPart number\tDeskripsi\tUOM\tTotal'+(N>1?'\t'+mon.map(sl).join('\t'):'')+'\n'+cur.map(function(r){return r.pn+'\t'+(r.dl||[r.d]).join(' / ')+'\t'+(r.u||'')+'\t'+nq(r.qty)+(N>1?'\t'+r.mo.join('\t'):'')}).join('\n'),$('#cp'))};
     t();
   }
   show();
