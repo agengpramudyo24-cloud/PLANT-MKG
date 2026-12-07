@@ -528,6 +528,7 @@ function actRows_() {
     rows.push({ d: d, sh: str_(r[c.sh]), m: m, u: str_(r[c.u]), cat: str_(r[c.cat]), ds: str_(r[c.ds]), h: h, st: str_(r[c.st]) || 'Done', ref: str_(r[c.ref]),
       g: str_(r[c.g]), mod: str_(r[c.mod]), o: r[c.o] === 1 ? 1 : 0, w: str_(r[c.w]).replace(/\D/g, ''), src: 'LOG' });
   });
+  var lk = {}; rows.forEach(function (x) { if (x.cat === 'Breakdown Repair' || x.cat === 'Tyre Service') lk[x.d + '|' + x.m + '|' + x.u] = 1; });   // sudah dicatat di Activity_Log (Form 2) -> jangan dobel dari Man_Power
   // mechanics named in INPUT_DBR Man_Power_1..8 (only names that exist in Ref_Mechanic)
   var ib = table_('INPUT_DBR'), b = 'INPUT_DBR', mp = [];
   for (var k = 1; k <= 8; k++) if (('Man_Power_' + k) in ib.ix) mp.push(ib.ix['Man_Power_' + k]);
@@ -535,9 +536,10 @@ function actRows_() {
     h: col_(ib, 'Repair_Hrs', b), g: col_(ib, 'Group', b), mod: col_(ib, 'Model', b), w: col_(ib, 'Week', b) };
   ib.v.forEach(function (r) {
     var u = str_(r[q.u]), d = iso_(r[q.d]); if (!u || !d) return;
+    if (('Is_Tyre' in ib.ix) && +r[ib.ix['Is_Tyre']] === 1) return;   // breakdown ban: jam kerja hanya dari Form 3 (Activity_Log)
     var seen = {};
     mp.forEach(function (ci) {
-      var m = str_(r[ci]).trim(); if (!m || !isR[m] || seen[m]) return; seen[m] = 1;
+      var m = str_(r[ci]).trim(); if (!m || !isR[m] || seen[m] || lk[d + '|' + m + '|' + u]) return; seen[m] = 1;
       rows.push({ d: d, sh: str_(r[q.sh]), m: m, u: u, cat: 'Breakdown Repair', ds: str_(r[q.p]) + (str_(r[q.ap]) ? ' – ' + str_(r[q.ap]) : ''), h: num_(r[q.h]),
         st: str_(r[q.js]) === 'BD' ? 'In Progress' : 'Done', ref: '', g: str_(r[q.g]), mod: str_(r[q.mod]), o: 0, w: str_(r[q.w]).replace(/\D/g, ''), src: 'DBR' });
     });
@@ -555,9 +557,25 @@ function apiActivity() {
     weeks: wl, months: Object.keys(ms).sort().map(function (k) { return { k: k, label: MON[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4) }; }),
     asof: apiAsof_(load_()) };
 }
+// unit yang masih pending (Job_Status = BD) pada tanggal tsb -> otomatis ikut di teks WhatsApp
+function pendTxt_(L, date, skip) {
+  var ib = table_('INPUT_DBR'), b = 'INPUT_DBR', cu = col_(ib, 'Unit', b), cd = col_(ib, 'Date', b), cj = col_(ib, 'Job_Status', b), cp = col_(ib, 'Problem', b),
+    cb = 'BD_Date' in ib.ix ? ib.ix['BD_Date'] : -1, last = {}, items = [];
+  ib.v.forEach(function (r) {
+    var u = str_(r[cu]), d = iso_(r[cd]); if (!u || !d || d > date) return;
+    var o = last[u], js = str_(r[cj]);
+    if (!o || d > o.d || (d === o.d && js !== 'BD')) last[u] = { d: d, js: js, p: str_(r[cp]), bd: cb >= 0 ? iso_(r[cb]) : '' };
+  });
+  Object.keys(last).sort().forEach(function (u) {
+    var o = last[u]; if (o.js !== 'BD' || skip[u] || dn_(date) - dn_(o.d) > 30) return;
+    var age = o.bd ? dn_(date) - dn_(o.bd) : null;
+    items.push('\u2022 ' + u + ' \u2013 ' + o.p + (o.bd ? ' (sejak ' + o.bd.slice(8, 10) + ' ' + MON[+o.bd.slice(5, 7) - 1] + (age > 0 ? ', ' + age + ' hari' : '') + ')' : ''));
+  });
+  if (items.length) { L.push(''); L.push('*Unit masih pending (' + items.length + '):*'); items.forEach(function (x) { L.push(x); }); }
+}
 // WhatsApp-ready text for one day (used by the page button; a time trigger can call this later too)
-function waText_(date) {
-  var A = actRows_(), S = A.S, R = A.rows.filter(function (r) { return r.d === date; });
+function waText_(date, nopend, A0) {
+  var A = A0 || actRows_(), S = A.S, R = A.rows.filter(function (r) { return r.d === date; });
   var dt = new Date(dn_(date) * 864e5), L = [];
   var hs = function (v) { return (Math.round(v * 10) / 10).toString().replace('.', ',') + ' jam'; };
   var tot = 0, done = 0, prog = 0, pend = 0, out = 0, by = {}, order = [];
@@ -566,7 +584,7 @@ function waText_(date) {
   L.push(str_(S['Company']) + (S['Site'] ? ' – ' + str_(S['Site']) : ''));
   L.push(DAYS_ID[dt.getUTCDay()] + ', ' + ('0' + dt.getUTCDate()).slice(-2) + ' ' + MON[dt.getUTCMonth()] + ' ' + dt.getUTCFullYear());
   L.push('');
-  if (!R.length) { L.push('Belum ada aktivitas tercatat.'); return L.join('\n'); }
+  if (!R.length) { L.push('Belum ada aktivitas tercatat.'); if (!nopend) pendTxt_(L, date, {}); return L.join('\n'); }
   L.push('Total: ' + R.length + ' pekerjaan | ' + hs(tot) + ' | ' + order.length + ' mekanik');
   L.push('Selesai: ' + done + ' | Progress: ' + prog + ' | Pending: ' + pend + (out ? ' | Di luar unit: ' + out : ''));
   order.sort().forEach(function (m) {
@@ -578,9 +596,44 @@ function waText_(date) {
   });
   var op = R.filter(function (r) { return r.st !== 'Done'; });
   if (op.length) { L.push(''); L.push('*Lanjut / Pending:*'); op.forEach(function (r) { L.push('• ' + (r.u || 'LUAR UNIT') + ' – ' + r.ds + ' (' + r.m + ', ' + r.st + ')'); }); }
+  var opU = {}; op.forEach(function (r) { if (r.u) opU[r.u] = 1; }); if (!nopend) pendTxt_(L, date, opU);
   return L.join('\n');
 }
-function apiWaText(date) { return waText_(String(date)); }
+function apiWaText(date) {
+  var ds = String(date).split(',').map(function (x) { return x.trim(); }).filter(Boolean).sort();
+  if (ds.length < 2) return waText_(ds[0] || String(date));
+  var A = actRows_(), L = [], skip = {}, first = true;
+  ds.forEach(function (d) {
+    var t = waText_(d, true, A).split('\n');
+    if (first) { L.push(t[0], t[1]); first = false; }
+    L.push(''); L.push('\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501'); t.slice(2).forEach(function (x) { L.push(x); });
+  });
+  A.rows.forEach(function (r) { if (ds.indexOf(r.d) >= 0 && r.st !== 'Done' && r.u) skip[r.u] = 1; });
+  pendMulti_(L, ds, skip);
+  return L.join('\n');
+}
+// unit pending pada beberapa tanggal: 1 baris per unit (tidak dobel), lengkap dengan tanggal RFU bila sudah selesai
+function pendMulti_(L, ds, skip) {
+  var ib = table_('INPUT_DBR'), b = 'INPUT_DBR', cu = col_(ib, 'Unit', b), cd = col_(ib, 'Date', b), cj = col_(ib, 'Job_Status', b), cp = col_(ib, 'Problem', b),
+    cb = 'BD_Date' in ib.ix ? ib.ix['BD_Date'] : -1, U = {}, items = [], hi = ds[ds.length - 1];
+  ib.v.forEach(function (r) {
+    var u = str_(r[cu]), d = iso_(r[cd]); if (!u || !d) return;
+    (U[u] = U[u] || []).push({ d: d, js: str_(r[cj]), p: str_(r[cp]), bd: cb >= 0 ? iso_(r[cb]) : '' });
+  });
+  Object.keys(U).sort().forEach(function (u) {
+    if (skip[u]) return;
+    var rs = U[u].sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : (x.js === 'BD' ? -1 : 1); }), pd = [], lastP = null;
+    ds.forEach(function (d) {
+      var o = null; rs.forEach(function (x) { if (x.d <= d) o = x; });
+      if (o && o.js === 'BD' && dn_(d) - dn_(o.d) <= 30) { pd.push(d); lastP = o; }
+    });
+    if (!pd.length) return;
+    var rfu = null; rs.forEach(function (x) { if (!rfu && x.js !== 'BD' && x.d > pd[pd.length - 1] && x.d <= hi) rfu = x.d; });
+    var fm = function (d) { return d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1]; };
+    items.push('\u2022 ' + u + ' \u2013 ' + lastP.p + (lastP.bd ? ' (sejak ' + fm(lastP.bd) + ')' : '') + ' \u2013 ' + (rfu ? 'RFU ' + fm(rfu) : 'masih pending') + (pd.length > 1 ? ' [pending ' + pd.length + ' hari di periode ini]' : ''));
+  });
+  if (items.length) { L.push(''); L.push('*Unit pending periode ' + ds.length + ' hari (' + items.length + '):*'); items.forEach(function (x) { L.push(x); }); }
+}
 
 /* ---------- Component Failure ---------- */
 function apiCompFail() {
@@ -1736,7 +1789,6 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
      '<label>No. WO / MOL<input id="b_mol"></label><label>No. PR<input id="b_pr"></label></div><div class="hint">Mulai &amp; Selesai kerja + nama mekanik yang diisi akan otomatis masuk Daily Activity (Form 4) dengan nomor WO. Status BD: jam selesai otomatis 17:00 (hari kerja habis) supaya downtime hari itu terhitung di Pareto dan PA/MA.</div>'+
      '<div class="fs"><h4>Mekanik yang mengerjakan</h4><div class="fg">'+mrow(1)+mrow(2)+mrow(3)+mrow(4)+'</div></div>'+
      '<div class="fs"><h4>Delay (opsional)</h4><div class="fg"><label class="w2">Kode delay<select id="b_dl">'+opt(dl,'','— tidak ada —')+'</select></label><label>Lama delay (jam)<input id="b_dh" inputmode="decimal"></label></div></div>'+
-     '<div class="fs"><h4>Khusus ban (opsional)</h4><div class="fg"><label>Posisi ban<input id="b_tp" placeholder="mis. FL, RR1"></label><label>Merk ban<input id="b_tb"></label></div></div>'+
      '<div style="margin-top:14px"><button class="btn pri" id="b_sv">Simpan breakdown</button></div><div class="fm" id="fm"></div></div>'+
      '<div id="rc2o"></div><div id="rc2"></div>';
     var hmAuto=!pre.hm;$('#b_hm').addEventListener('input',function(e){if(e.isTrusted)hmAuto=false});
@@ -1746,16 +1798,13 @@ function gapMsg(d,ld){if(!d||!ld)return'';var df=Math.round((new Date(d)-new Dat
       if(!val('b_u'))throw new Error('Pilih unit.');if(!txt(val('b_pb')))throw new Error('Isi problem.');if(!val('b_bd'))throw new Error('Isi tanggal BD.');
       learn([val('m1'),val('m2'),val('m3'),val('m4')]);var js=val('b_js');if(js==='RFU'&&!val('b_ft'))throw new Error('Status RFU: isi jam unit RFU.');
       var bt0=tm(val('b_bt'))||'07:00:00',ft0=tm(val('b_ft'))||(js==='BD'?'17:00:00':null);learnComp(val('b_cp'));
-      var row={report_date:val('b_rd'),shift:+val('b_sh'),unit_id:val('b_u'),bd_date:val('b_bd'),bd_time:bt0,work_start:tm(val('b_ws')),work_finish:tm(val('b_wf')),finish_time:ft0,location:txt(val('b_loc')),hm_meter:num(val('b_hm')),problem:txt(val('b_pb')),action_progress:txt(val('b_ac')),job_status:js,downtime_code:val('b_dt'),mol_no:txt(val('b_mol')),component_1:txt(val('b_cp')),pr_no:txt(val('b_pr')),tyre_pos:txt(val('b_tp')),tyre_brand:txt(val('b_tb'))};
+      var row={report_date:val('b_rd'),shift:+val('b_sh'),unit_id:val('b_u'),bd_date:val('b_bd'),bd_time:bt0,work_start:tm(val('b_ws')),work_finish:tm(val('b_wf')),finish_time:ft0,location:txt(val('b_loc')),hm_meter:num(val('b_hm')),problem:txt(val('b_pb')),action_progress:txt(val('b_ac')),job_status:js,downtime_code:val('b_dt'),mol_no:txt(val('b_mol')),component_1:txt(val('b_cp')),pr_no:txt(val('b_pr'))};
       return R('POST','breakdown_report',[row]).then(function(r){var id=r[0].bd_id,jobs=[],k=0;
         [1,2,3,4].forEach(function(i){if(val('m'+i))jobs.push({bd_id:id,slot:++k,mechanic:val('m'+i)})});
         var p=[];if(jobs.length)p.push(R('POST','breakdown_manpower',jobs));
         if(val('b_dl')&&num(val('b_dh'))>0)p.push(R('POST','breakdown_delay',[{bd_id:id,delay_code:val('b_dl'),hours:num(val('b_dh'))}]));
-        var mechs=[1,2,3,4].map(function(i){return val('m'+i)}).filter(Boolean),ws=tm(val('b_ws')),wf=tm(val('b_wf')),isT=!!row.tyre_pos||/\b(ban|tyre|tire)\b/i.test((row.component_1||'')+' '+(row.problem||'')),extra='';
-        if(mechs.length&&ws&&wf){p.push(R('GET','v_work_orders?select=wo_no&unit_id=eq.'+encodeURIComponent(row.unit_id)+'&order=first_report.desc&limit=1').catch(function(){return[]}).then(function(w){
-          var ref=(w[0]&&w[0].wo_no)||row.mol_no||null;return R('POST','activity_log',mechs.map(function(m){return{act_date:row.report_date,shift:row.shift,mechanic:m,unit:row.unit_id,category:isT?'Tyre Service':'Breakdown Repair',description:row.problem+(row.action_progress?' \u2013 '+row.action_progress:''),start_time:ws,finish_time:wf,status:js==='RFU'?'Done':'In Progress',ref_no:ref}}))}));extra=' + '+mechs.length+' baris Daily Activity'}
-        else if(mechs.length)extra=' (isi Mulai & Selesai kerja bila ingin otomatis masuk Daily Activity)';
-        return Promise.all(p).then(function(){['b_pb','b_ac','b_bt','b_ws','b_wf','b_ft','b_mol','b_pr','b_tp','b_tb','b_dh'].forEach(function(i){$('#'+i).value=''});rl();return 'Tersimpan ✓ (BD #'+id+' '+row.unit_id+')'+extra})})})};
+        var extra='';
+        return Promise.all(p).then(function(){['b_pb','b_ac','b_bt','b_ws','b_wf','b_ft','b_mol','b_pr','b_dh'].forEach(function(i){$('#'+i).value=''});rl();return 'Tersimpan ✓ (BD #'+id+' '+row.unit_id+')'+extra})})})};
 
     /* ---- Breakdown terbuka per kejadian: Tutup (RFU) / Lanjutkan ke hari ini ---- */
     function addD(d,n){var x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
@@ -2074,20 +2123,20 @@ function pDash(D){var st={mode:'M',per:null},usel=[];
  draw()}
 
 /* ================= TYRE ================= */
-function pAct(D){var st={mode:'D',per:D.days.length?D.days[D.days.length-1].k:'',m:'',c:'',t:''},MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+function pAct(D){var st={mode:'D',per:D.days.length?D.days[D.days.length-1].k:'',m:'',c:'',t:'',ds:[]},MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
  PAL=['#2f6fe4','#1f9d55','#c9810a','#7c4dcc','#d64545','#0e8a8f','#8a5a2b','#d6479b','#5b6b88','#6a9a1f','#e07b39','#3d5a99','#9aa5b8'],cats=D.cats.length?D.cats:[],SC={'Done':'var(--green)','In Progress':'var(--blue)','Pending':'var(--amber)'},
  dl=function(s){var x=D.days.filter(function(d){return d.k==s})[0];return(x?x.wd+', ':'')+s.slice(8,10)+' '+MN[+s.slice(5,7)-1]+' '+s.slice(0,4)};
  D.rows.forEach(function(r){if(cats.indexOf(r.cat)<0&&r.cat)cats.push(r.cat)});var cc=function(k){var i=cats.indexOf(k);return PAL[(i<0?cats.length:i)%PAL.length]};
  if(!D.rows.length){$('#view').innerHTML=hero('Daily Activity','Mechanic activities – inside and outside units',D.asof)+'<div class="card" style="padding:26px;text-align:center"><b>No activity recorded yet.</b><div class="note" style="font-size:12.5px;margin-top:6px">Fill the <b>Activity_Log</b> sheet (one row per mechanic per job) – and keep the mechanic names in <b>Ref_Mechanic</b>. Mechanics written in INPUT_DBR Man_Power columns also appear here automatically.</div></div>';return}
  $('#view').innerHTML=hero('Daily Activity','Mechanic activities – inside and outside units',D.asof)+
- '<div class="bar"><div class="seg"><button id="aD" class="on">Daily</button><button id="aW">Weekly</button><button id="aM">Monthly</button></div><button class="btn" id="pv">&#9664;</button><select id="per" style="min-width:190px"></select><button class="btn" id="nx">&#9654;</button><select id="fm" style="min-width:140px"></select><select id="fc" style="min-width:170px"></select><select id="ft" style="min-width:130px"></select><button class="btn" id="wa" style="margin-left:auto;background:#1f9d55;color:#fff;border-color:#1f9d55">&#128172; WhatsApp report</button></div>'+
+ '<div class="bar"><div class="seg"><button id="aD" class="on">Daily</button><button id="aW">Weekly</button><button id="aM">Monthly</button></div><button class="btn" id="pv">&#9664;</button><select id="per" style="min-width:190px"></select><button class="btn" id="nx">&#9654;</button><button class="btn" id="pmul">Pilih beberapa tanggal</button><select id="fm" style="min-width:140px"></select><select id="fc" style="min-width:170px"></select><select id="ft" style="min-width:130px"></select><button class="btn" id="wa" style="margin-left:auto;background:#1f9d55;color:#fff;border-color:#1f9d55">&#128172; WhatsApp report</button></div>'+
  '<div class="warn" id="wn" style="display:none"></div><div class="r6" id="k"></div>'+
  '<div class="g2"><div class="card"><div class="ct">Mechanic Board<span class="leg" id="mbl"></span></div><div class="uc" id="mbd" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr))"></div></div><div><div class="card" style="margin-bottom:12px"><div class="ct">Work Mix by Category<span class="leg">man-hours</span></div><div id="cm"></div></div><div class="card" style="margin-bottom:12px"><div class="ct">Inside vs Outside Units</div><div id="io"></div></div><div class="card"><div class="ct">Units Worked On<span class="leg">top 8 by hours</span></div><table id="tu"></table></div></div></div>'+
  '<div class="card"><div class="ct">Activity Log</div><div class="scroll"><table id="tb"></table></div></div>';
- var inWin=function(r){return st.mode=='D'?r.d==st.per:st.mode=='W'?r.w==st.per:r.d.slice(0,7)==st.per},
+ var inWin=function(r){return st.mode=='D'?(st.ds.length?st.ds.indexOf(r.d)>=0:r.d==st.per):st.mode=='W'?r.w==st.per:r.d.slice(0,7)==st.per},
  sel=function(){return D.rows.filter(function(r){return inWin(r)&&(!st.m||r.m==st.m)&&(!st.c||r.cat==st.c)&&(!st.t||(st.t=='O'?r.o:!r.o))})},
  L=function(){return st.mode=='D'?D.days.map(function(x){return[x.k,dl(x.k)]}):st.mode=='W'?D.weeks.map(function(x){return[x.k,'Week '+x.k+' ('+x.rng+')']}):D.months.map(function(x){return[x.k,x.label]})};
- function opts(){var l=L();if(!l.some(function(x){return x[0]==st.per}))st.per=l.length?l[l.length-1][0]:'';$('#per').innerHTML=l.slice().reverse().map(function(x){return'<option value="'+x[0]+'"'+(x[0]==st.per?' selected':'')+'>'+esc(x[1])+'</option>'}).join('');
+ function opts(){var l=L();$('#per').disabled=!!(st.mode=='D'&&st.ds.length);$('#pmul').textContent=st.mode=='D'&&st.ds.length?st.ds.length+' tanggal dipilih':'Pilih beberapa tanggal';$('#pmul').style.display=st.mode=='D'?'':'none';if(!l.some(function(x){return x[0]==st.per}))st.per=l.length?l[l.length-1][0]:'';$('#per').innerHTML=l.slice().reverse().map(function(x){return'<option value="'+x[0]+'"'+(x[0]==st.per?' selected':'')+'>'+esc(x[1])+'</option>'}).join('');
   var ms={},cs={};D.rows.filter(inWin).forEach(function(r){ms[r.m]=1;if(r.cat)cs[r.cat]=1});
   $('#fm').innerHTML='<option value="">All mechanics</option>'+Object.keys(ms).sort().map(function(m){return'<option'+(st.m==m?' selected':'')+'>'+esc(m)+'</option>'}).join('');
   $('#fc').innerHTML='<option value="">All categories</option>'+Object.keys(cs).sort().map(function(m){return'<option'+(st.c==m?' selected':'')+'>'+esc(m)+'</option>'}).join('');
@@ -2108,13 +2157,19 @@ function pAct(D){var st={mode:'D',per:D.days.length?D.days[D.days.length-1].k:''
   $('#tu').innerHTML='<tr><th>Unit</th><th>Group</th><th class="n">Jobs</th><th class="n">Hours</th></tr>'+(ul.length?ul.map(function(x){return'<tr><td class="u">'+esc(x.k)+'</td><td>'+esc(x.g)+'</td><td class="n">'+x.n+'</td><td class="n">'+n(x.h,1)+'</td></tr>'}).join(''):'<tr><td colspan="4" class="sub">–</td></tr>');
   var tr=a.slice().sort(function(x,y){return x.d<y.d?1:x.d>y.d?-1:(x.m<y.m?-1:1)});
   $('#tb').innerHTML='<tr><th>Date</th><th>Shift</th><th>Mechanic</th><th>Unit</th><th>Category</th><th>Description</th><th class="n">Hrs</th><th>Status</th><th>Ref</th><th>Src</th></tr>'+(tr.length?tr.map(function(r){return'<tr><td>'+r.d.slice(8,10)+' '+MN[+r.d.slice(5,7)-1]+'</td><td>'+esc(r.sh)+'</td><td><b>'+esc(r.m)+'</b></td><td>'+(r.o?'<span class="pill" style="background:var(--amber)">'+esc(r.u||'OUTSIDE')+'</span>':'<b>'+esc(r.u)+'</b> <span class="sub">'+esc(r.g)+'</span>')+'</td><td><i class="dot" style="display:inline-block;background:'+cc(r.cat)+';margin-right:5px"></i>'+esc(r.cat)+'</td><td>'+esc(r.ds)+'</td><td class="n">'+(r.h?n(r.h,1):'–')+'</td><td><span class="pill" style="background:'+(SC[r.st]||'#8795ab')+'">'+esc(r.st)+'</span></td><td>'+esc(r.ref)+'</td><td class="sub">'+r.src+'</td></tr>'}).join(''):'<tr><td colspan="10" class="sub" style="padding:16px;text-align:center">No activity for this filter.</td></tr>')}
- [['aD','D'],['aW','W'],['aM','M']].forEach(function(b){$('#'+b[0]).onclick=function(){st.mode=b[1];st.per=b[1]=='D'?D.days[D.days.length-1].k:b[1]=='W'?(D.weeks.length?D.weeks[D.weeks.length-1].k:''):D.months[D.months.length-1].k;['aD','aW','aM'].forEach(function(i){$('#'+i).className=i==b[0]?'on':''});st.m=st.c='';draw()}});
+ [['aD','D'],['aW','W'],['aM','M']].forEach(function(b){$('#'+b[0]).onclick=function(){st.mode=b[1];st.per=b[1]=='D'?D.days[D.days.length-1].k:b[1]=='W'?(D.weeks.length?D.weeks[D.weeks.length-1].k:''):D.months[D.months.length-1].k;['aD','aW','aM'].forEach(function(i){$('#'+i).className=i==b[0]?'on':''});st.m=st.c='';st.ds=[];draw()}});
  $('#per').onchange=function(e){st.per=e.target.value;draw()};$('#fm').onchange=function(e){st.m=e.target.value;draw()};$('#fc').onchange=function(e){st.c=e.target.value;draw()};$('#ft').onchange=function(e){st.t=e.target.value;draw()};
- var step=function(d){var l=L(),i=l.findIndex(function(x){return x[0]==st.per})+d;if(i>=0&&i<l.length){st.per=l[i][0];draw()}};$('#pv').onclick=function(){step(-1)};$('#nx').onclick=function(){step(1)};
- $('#wa').onclick=function(){var day=st.mode=='D'?st.per:(function(){var w=D.rows.filter(inWin).map(function(r){return r.d}).sort();return w[w.length-1]||D.days[D.days.length-1].k})();
-  var m=document.createElement('div');m.className='modal';m.innerHTML='<div class="mbox" style="max-width:560px"><button class="x">&times;</button><h3>WhatsApp report</h3><div class="sub" style="margin:2px 0 8px">'+dl(day)+' – ready to paste into your group</div><textarea id="wt" style="width:100%;height:340px;font:12.5px/1.45 Consolas,monospace;border:1px solid var(--line);border-radius:9px;padding:10px" readonly>Loading…</textarea><div style="margin-top:10px;display:flex;gap:8px"><button class="btn" id="cp" style="background:var(--side);color:#fff">Copy text</button><span class="sub" id="cs" style="align-self:center"></span></div></div>';document.body.appendChild(m);
+ var step=function(d){st.ds=[];var l=L(),i=l.findIndex(function(x){return x[0]==st.per})+d;if(i>=0&&i<l.length){st.per=l[i][0];draw()}};$('#pv').onclick=function(){step(-1)};$('#nx').onclick=function(){step(1)};
+ $('#wa').onclick=function(){var day=st.mode=='D'&&st.ds.length?st.ds.slice().sort().join(','):st.mode=='D'?st.per:(function(){var w=D.rows.filter(inWin).map(function(r){return r.d}).sort();return w[w.length-1]||D.days[D.days.length-1].k})();
+  var m=document.createElement('div');m.className='modal';m.innerHTML='<div class="mbox" style="max-width:560px"><button class="x">&times;</button><h3>WhatsApp report</h3><div class="sub" style="margin:2px 0 8px">'+(day.indexOf(',')>0?day.split(',').length+' tanggal dipilih':dl(day))+' – ready to paste into your group</div><textarea id="wt" style="width:100%;height:340px;font:12.5px/1.45 Consolas,monospace;border:1px solid var(--line);border-radius:9px;padding:10px" readonly>Loading…</textarea><div style="margin-top:10px;display:flex;gap:8px"><button class="btn" id="cp" style="background:var(--side);color:#fff">Copy text</button><span class="sub" id="cs" style="align-self:center"></span></div></div>';document.body.appendChild(m);
   m.onclick=function(e){if(e.target==m||e.target.className=='x')m.remove()};api('apiWaText',day).then(function(t){$('#wt',m).value=t}).catch(function(e){$('#wt',m).value='Error: '+(e&&e.message?e.message:e)});
   $('#cp',m).onclick=function(){var t=$('#wt',m);t.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}$('#cs',m).textContent=ok?'Copied ✔':'Press Ctrl+C to copy'}};
+ $('#pmul').onclick=function(){var cur=st.ds.length?st.ds.slice():[st.per],m=document.createElement('div');m.className='modal';
+  m.innerHTML='<div class="mbox" style="max-width:420px"><button class="x">&times;</button><h3>Pilih tanggal</h3><div style="margin:4px 0 8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-q="7">7 hari terakhir</button><button class="btn" data-q="all">Semua</button><button class="btn" data-q="0">Kosongkan</button></div><div id="pml" style="max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:9px;padding:6px 10px">'+D.days.slice().reverse().map(function(x){return'<label style="display:flex;gap:8px;padding:3px 0;cursor:pointer"><input type="checkbox" value="'+x.k+'"'+(cur.indexOf(x.k)>=0?' checked':'')+'>'+esc(dl(x.k))+'</label>'}).join('')+'</div><div style="margin-top:10px;display:flex;gap:8px"><button class="btn" id="pmo" style="background:var(--side);color:#fff">Terapkan</button><button class="btn" id="pmr">Satu tanggal saja</button></div></div>';
+  document.body.appendChild(m);var bx=function(){return[].slice.call(m.querySelectorAll('#pml input'))};
+  m.onclick=function(e){var q=e.target.getAttribute&&e.target.getAttribute('data-q');if(e.target==m||e.target.className=='x')m.remove();else if(q!==null&&q!==undefined){bx().forEach(function(c,i){c.checked=q=='all'?true:q=='0'?false:i<+q})}};
+  $('#pmo',m).onclick=function(){var v=bx().filter(function(c){return c.checked}).map(function(c){return c.value});st.ds=v.length>1?v:[];if(v.length==1)st.per=v[0];m.remove();draw()};
+  $('#pmr',m).onclick=function(){st.ds=[];m.remove();draw()}};
  draw()}
 
 function pPM(D){var R=D.rows.filter(function(r){return r.cls!='CANCELLED'}),ys={};R.forEach(function(r){if(r.y)ys[r.y]=1});var yl=Object.keys(ys).map(Number).sort(),ty=+D.today.slice(0,4);if(!yl.length)yl=[ty];
