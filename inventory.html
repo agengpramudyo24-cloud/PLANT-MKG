@@ -144,7 +144,7 @@ function tokenCall(grant,body){return fetch(C.url+'/auth/v1/token?grant_type='+g
 function applyTok(j){C.access=j.access_token;C.refresh=j.refresh_token||C.refresh;save({url:C.url,key:C.key,email:C.email,access:C.access,refresh:C.refresh})}
 function login(msg){return ui(msg).then(function(pw){return tokenCall('password',{email:C.email,password:pw}).then(function(j){applyTok(j);hideUi()},function(e){return login(e.message)})})}
 function authed(){return C.access?Promise.resolve():login()}
-var LOGOUT=function(){C.access=C.refresh='';save({url:C.url,key:C.key,email:C.email});location.reload()};
+var LOGOUT=function(){C.access=C.refresh='';save({url:C.url,key:C.key,email:C.email});location.href='index.html'};
 /* REST: opts.count -> {rows,total}; method GET/POST/PATCH/DELETE */
 function api(method,path,body,o,retry){o=o||{};
   return authed().then(function(){var h={apikey:C.key,Authorization:'Bearer '+C.access,'Content-Type':'application/json'};
