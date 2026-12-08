@@ -1,0 +1,75 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MKG Portal</title>
+<link rel="icon" href="https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png"></head><body><style>
+:root{--navy:#1e1b4b;--pur:#6d28d9}*{box-sizing:border-box}body{margin:0;min-height:100vh;font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(135deg,#1e1b4b,#312e81 55%,#6d28d9);color:#fff;display:flex;align-items:center;justify-content:center;padding:20px}
+.w{width:100%;max-width:720px;text-align:center}.w img{height:64px;width:64px;border-radius:14px;background:#fff;object-fit:contain}.w h1{margin:12px 0 4px;font-size:26px}.w p{margin:0 0 26px;opacity:.75}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}.c{display:block;background:#fff;color:#1e1b4b;border-radius:16px;padding:26px 20px;text-decoration:none;box-shadow:0 12px 36px #0004;transition:.15s}.c:hover{transform:translateY(-4px)}.c i{font-style:normal;font-size:38px;display:block;margin-bottom:8px}.c b{font-size:18px;display:block}.c span{color:#6b7280;font-size:13px}
+.u{margin-top:22px;font-size:13px;opacity:.85}.u button{background:none;border:1px solid #fff8;color:#fff;border-radius:8px;padding:4px 12px;cursor:pointer;margin-left:8px}
+</style>
+<div class="w" id="w" hidden><img id="lg" alt=""><h1>PT. MKG / MSM</h1><p>Pilih aplikasi yang ingin dibuka</p>
+<div class="g"><a class="c" href="dashboard.html"><i>🏭</i><b>Dashboard Plant</b><span>Breakdown, service, forecast, daily activity</span></a>
+<a class="c" href="inventory.html"><i>📦</i><b>MKG / MSM Inventory</b><span>Stok sparepart, masuk/keluar, transfer, PO, opname</span></a></div>
+<div class="u"><span id="who"></span><button id="lo">Keluar</button></div></div>
+<script>
+var SB_URL='https://yjvlkelkdxdhjefbzdlf.supabase.co';
+var SB_KEY='sb_publishable_5gObZCkWf8iFLp9fjHmc1w_FCxYh6bn';
+var LOGO='https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/Glossy%20Gold%20and%20Olive%20MKG%20Emblem.png';
+function ui(msg){
+  return new Promise(function(ok){
+    var m=document.getElementById('sbgate');
+    if(!m){
+      var st=document.createElement('style');st.id='sbgate-css';
+      st.textContent=
+'#sbgate{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Segoe UI",system-ui,sans-serif;overflow:auto;'+
+'background:linear-gradient(180deg,rgba(8,23,34,.55),rgba(8,23,34,.35) 50%,rgba(8,23,34,.6)),url("https://raw.githubusercontent.com/agengpramudyo24-cloud/ageweb/main/WhatsApp%20Image%202026-12-01%20at%2018.47.11.jpeg") center/cover no-repeat fixed #0f2a3d}'+
+'#sbgate .gt{position:absolute;left:0;right:0;width:100%;bottom:0;height:34vh;pointer-events:none;opacity:.95}'+
+'#sbgate .gs{position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(135deg,#7dd3fc 0 16px,#0f2a3d 16px 32px)}'+
+'#sbgate .gl{position:absolute;left:18px;top:24px;display:flex;align-items:center;gap:10px;color:#e6f4fb}'+
+'#sbgate .hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}#sbgate .hd .sub{margin:0}#sbgate .hd img{height:120px;width:auto;max-width:150px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 8px rgba(0,0,0,.45))}#sbgate h3{margin-bottom:4px}'+
+'#sbgate .gl b{font-size:13px;letter-spacing:.14em;text-transform:uppercase;line-height:1.2}#sbgate .gl small{display:block;font-weight:400;letter-spacing:.06em;color:#9cc3d8;font-size:11px;text-transform:none}'+
+'#sbgate form{position:relative;z-index:2;width:100%;max-width:420px;background:linear-gradient(145deg,rgba(7,52,84,.94) 0%,rgba(10,100,138,.93) 55%,rgba(14,138,163,.92) 100%);color:#e6f4fb;border:1px solid rgba(125,211,252,.35);border-top:4px solid #7dd3fc;border-radius:12px;padding:26px 24px 22px;box-shadow:0 24px 60px rgba(0,0,0,.55)}'+
+'#sbgate h3{margin:0 0 2px;font-size:22px;letter-spacing:.02em}#sbgate .sub{font-size:13px;color:#9cc3d8;margin-bottom:16px}'+
+'#sbgate label{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#b5d8ea;margin-bottom:4px}'+
+'#sbgate input{width:100%;box-sizing:border-box;padding:11px 12px;margin-bottom:14px;background:rgba(4,30,48,.6);color:#f2fbff;border:1px solid rgba(125,211,252,.4);border-radius:8px;font-size:15px;outline:0}'+
+'#sbgate input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.28)}'+
+'#sbgate button{width:100%;padding:12px;border:0;border-radius:8px;background:linear-gradient(180deg,#7dd3fc,#0ea5e9);color:#04202e;font-weight:800;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;font-size:14px}'+
+'#sbgate button:hover{filter:brightness(1.08)}#sbgate button:disabled{opacity:.6;cursor:wait}'+
+'#sbgate .er{background:#3a1713;border:1px solid #7f2a1f;color:#ffb4a5;padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:12px}';
+      document.head.appendChild(st);
+      m=document.createElement('div');m.id='sbgate';document.body.appendChild(m)}
+    var terrain='';
+    m.innerHTML='<div class="gs"></div>'+terrain+
+      '<form autocomplete="on"><div class="hd"><div><h3>Masuk</h3><div class="sub">PT. MKG / MSM · Pilih aplikasi</div></div><img src="'+LOGO+'" alt="" onerror="this.style.display=\'none\'"></div>'+
+      (msg?'<div class="er">'+msg+'</div>':'')+
+      '<label>Email</label><input name="email" type="email" autocomplete="username" required value="'+(C.email||'')+'">'+
+      '<label>Password</label><input name="pw" type="password" autocomplete="current-password" required>'+
+      '<button>Masuk</button></form>';
+    var f=m.querySelector('form'); f.onsubmit=function(e){e.preventDefault();
+      C.email=f.elements['email'].value.trim(); f.querySelector('button').disabled=true; ok(f.elements['pw'].value)}
+  });
+}
+
+var LS='pms-sb';
+function cfg(){try{return JSON.parse(localStorage.getItem(LS)||'{}')}catch(e){return{}}}
+function save(o){try{localStorage.setItem(LS,JSON.stringify(o))}catch(e){}}
+var C=Object.assign({url:'',key:'',access:'',refresh:'',email:''},cfg(),{url:SB_URL.replace(/\/+$/,''),key:SB_KEY},window.INV_CONFIG||{});
+function hideUi(){var m=document.getElementById('sbgate');if(m)m.remove()}
+function tokenCall(grant,body){return fetch(C.url+'/auth/v1/token?grant_type='+grant,{method:'POST',headers:{apikey:C.key,'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.access_token)throw new Error(j.error_description||j.msg||'Gagal masuk');return j})})}
+function applyTok(j){C.access=j.access_token;C.refresh=j.refresh_token||C.refresh;save({url:C.url,key:C.key,email:C.email,access:C.access,refresh:C.refresh})}
+function login(msg){return ui(msg).then(function(pw){return tokenCall('password',{email:C.email,password:pw}).then(function(j){applyTok(j);hideUi()},function(e){return login(e.message)})})}
+function authed(){return C.access?Promise.resolve():login()}
+var LOGOUT=function(){C.access=C.refresh='';save({url:C.url,key:C.key,email:C.email});location.reload()};
+/* REST: opts.count -> {rows,total}; method GET/POST/PATCH/DELETE */
+function api(method,path,body,o,retry){o=o||{};
+  return authed().then(function(){var h={apikey:C.key,Authorization:'Bearer '+C.access,'Content-Type':'application/json'};
+    if(method!=='GET')h.Prefer=(o.upsert?'resolution=merge-duplicates,':'')+'return=representation';
+    if(o.count){h.Prefer='count=exact';h['Range-Unit']='items';h.Range=o.from+'-'+(o.from+o.size-1)}
+    return fetch(C.url+'/rest/v1/'+path,{method:method,headers:h,body:body?JSON.stringify(body):undefined})}).then(function(r){
+    if(r.status===401&&!retry){C.access='';return(C.refresh?tokenCall('refresh_token',{refresh_token:C.refresh}).then(applyTok,function(){C.access=''}):Promise.resolve()).then(function(){return api(method,path,body,o,1)})}
+    return r.text().then(function(t){var j=t?JSON.parse(t):[];if(!r.ok)throw new Error(j.message||j.error||('HTTP '+r.status));
+      if(o.count){var m=/\/(\d+|\*)$/.exec(r.headers.get('content-range')||'');return{rows:j,total:m&&m[1]!=='*'?+m[1]:j.length}}return j})})}
+
+try{document.getElementById('lg').src=LOGO}catch(e){}
+authed().then(function(){document.getElementById('w').hidden=false;
+ document.getElementById('who').textContent=C.email||'';document.getElementById('lo').onclick=LOGOUT;
+ api('POST','rpc/inv_me',{}).then(function(m){if(m&&m.email)document.getElementById('who').textContent=m.email+' · '+m.role},function(){})});
+</script></body></html>
