@@ -885,7 +885,7 @@ function refresh(){
   return fetch(C.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:C.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:C.refresh})})
     .then(function(r){return r.json().then(function(j){if(!r.ok||!j.access_token)throw 0;C.access=j.access_token;C.refresh=j.refresh_token||C.refresh;save({url:C.url,key:C.key,email:C.email,access:C.access,refresh:C.refresh})})});
 }
-window.PMS_LOGOUT=function(){C.access=C.refresh='';save({url:C.url,key:C.key,email:C.email});DB=null;loading=null;location.reload()};
+window.PMS_LOGOUT=function(){C.access=C.refresh='';save({url:C.url,key:C.key,email:C.email});DB=null;loading=null;location.href='index.html'};
 
 /* ---------- REST ---------- */
 function page(view,from,retry,order){
