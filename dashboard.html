@@ -1055,8 +1055,8 @@ function copy(t,btn){var ok=function(){var o=btn.textContent;btn.textContent='Te
 
 window.svcPage=function(){
   $('#view').innerHTML='<div class="card" style="padding:18px;color:var(--mut)">Memuat data service\u2026</div>';
-  return Promise.all([PMS_QUERY('v_service_status','unit_id.asc'),PMS_QUERY('v_service_forecast','unit_id.asc,seq.asc'),PMS_QUERY('v_service_achievement','service_id.asc'),PMS_QUERY('v_part_forecast','model.asc,part_number.asc,ps_type.asc,plan_year.asc,plan_month.asc'),PMS_QUERY('units','unit_id.asc').catch(function(){return[]})])
-   .then(function(r){window.PMS_SN={};(r[4]||[]).forEach(function(u){if(u.serial_no)PMS_SN[u.unit_id]=u.serial_no});draw(r[0],r[1],r[2],r[3])});
+  return Promise.all([PMS_QUERY('v_service_status','unit_id.asc'),PMS_QUERY('v_service_forecast','unit_id.asc,seq.asc'),PMS_QUERY('v_service_achievement','service_id.asc'),PMS_QUERY('v_part_forecast','model.asc,part_number.asc,ps_type.asc,plan_year.asc,plan_month.asc'),PMS_QUERY('units','unit_id.asc').catch(function(){return[]}),PMS_QUERY('v_inv_stock','code.asc').catch(function(){return null})])
+   .then(function(r){window.PMS_INV=r[5];window.PMS_SN={};(r[4]||[]).forEach(function(u){if(u.serial_no)PMS_SN[u.unit_id]=u.serial_no});draw(r[0],r[1],r[2],r[3])});
 };
 
 function draw(ST,FC,AC,PF){
@@ -1214,12 +1214,17 @@ function draw(ST,FC,AC,PF){
     var isL=function(u){return /^(L|LT|LTR|LITER|LITRE)$/i.test(String(u||'').trim())};
     function oilRows(ml2,okm){var sv=st.pu;st.pu='';var r=aggPF(ml2,okm).filter(function(x){return isL(x.u)});st.pu=sv;return r}
     var fx1=function(v){return Number(v).toLocaleString('id-ID',{maximumFractionDigits:1})};
+    /* sisa stok gudang (modul Inventory) dicocokkan dengan part number oli */
+    var pnk=function(x){return String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'')},INV=window.PMS_INV,IM={};
+    if(INV)INV.forEach(function(p){[p.pn_oem,p.pn_aftermarket].forEach(function(x){var k=pnk(x);if(!k)return;var o=IM[k]||(IM[k]={bal:0,uom:p.uom,n:0,codes:[]});if(o.codes.indexOf(p.code)<0){o.bal+=Number(p.balance)||0;o.n++;o.codes.push(p.code)}})});
+    function stokOli(pn){if(!INV)return{t:'n/a'};var o=IM[pnk(pn)];if(!o)return{t:'none'};return isL(o.uom)?{t:'ok',bal:o.bal,codes:o.codes}:{t:'uom',bal:o.bal,uom:o.uom,codes:o.codes}}
     function oliRender(){var DR=+st.dr>0?+st.dr:209,R=oilRows(mon,function(m){return!st.pmm.length||st.pmm.indexOf(m)>=0}),tl=0,tdr=0,old=document.getElementById('oli');if(old)old.remove();
-      var body=R.map(function(r){var dr=Math.ceil(r.qty/DR-1e-9);tl+=r.qty;tdr+=dr;return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+(r.o.length?'<div class="note" style="margin:0">'+esc(r.o.join(' · '))+'</div>':'')+'</td><td style="text-align:right">'+fx1(r.qty)+'</td></tr>'}).join('');
+      var body=R.map(function(r){var dr=Math.ceil(r.qty/DR-1e-9);tl+=r.qty;tdr+=dr;var sk=stokOli(r.pn),c1,c2;if(sk.t==='ok'){var kr=Math.max(0,r.qty-sk.bal);c1=fx1(sk.bal);c2=kr>0?'<b style="color:var(--bad)">Kurang '+fx1(kr)+' L</b>':'<span style="color:var(--ok)">Cukup</span>'}else if(sk.t==='uom'){c1=fx1(sk.bal)+' '+esc(sk.uom);c2='<span style="color:var(--mut)">satuan beda</span>'}else{c1='<span style="color:var(--mut)">–</span>';c2='<span style="color:var(--mut)">'+(sk.t==='none'?'belum di gudang':'–')+'</span>'}
+        return'<tr><td>'+esc(r.pn)+'</td><td>'+esc(r.d||'')+(r.o.length?'<div class="note" style="margin:0">'+esc(r.o.join(' · '))+'</div>':'')+'</td><td style="text-align:right">'+fx1(r.qty)+'</td><td style="text-align:right">'+c1+'</td><td>'+c2+'</td></tr>'}).join('');
       $('#pg').insertAdjacentHTML('beforeend','<div class="card" id="oli"><div class="ct">Summary Oil</div>'+
-        '<div class="scroll"><table><tr><th>Part number</th><th>Deskripsi</th><th style="text-align:right">Total liter</th></tr>'+
-        (body||'<tr><td colspan="3" style="color:var(--mut)">Tidak ada oli (satuan Liter) pada periode ini.</td></tr>')+
-        '</table></div>'+
+        '<div class="scroll"><table><tr><th>Part number</th><th>Deskripsi</th><th style="text-align:right">Total liter</th><th style="text-align:right">Stok gudang (L)</th><th>Status stok</th></tr>'+
+        (body||'<tr><td colspan="5" style="color:var(--mut)">Tidak ada oli (satuan Liter) pada periode ini.</td></tr>')+
+        '</table></div>'+(INV?'<div class="note">Stok gudang diambil dari modul Inventory, dicocokkan lewat part number.</div>':'')+
         '</div>');
 }
     function t(){var N=+st.pn,si=opts.indexOf(st.pm);mon=[];for(var i=0;i<N;i++){var d=new Date(+st.pm.slice(0,4),+st.pm.slice(5,7)-1+i,1);mon.push(d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2))}
@@ -1284,10 +1289,11 @@ function draw(ST,FC,AC,PF){
       if(!any)r4.push([{v:'Tidak ada forecast part pada periode & model yang dipilih.',s:S.sub}]);
       var DR=+st.dr>0?+st.dr:209,OR=oilRows(mon,inM),r5=title('Summary Oil'),tl5=0,td5=0;
       r5[1]=[{v:r5[1][0].v+'  ·  1 drum = '+DR+' liter  ·  drum dibulatkan ke atas per PN',s:S.sub}];
-      var h5=[{v:'Part number',s:S.hdl},{v:'Deskripsi',s:S.hdl}];mon.forEach(function(k){h5.push({v:lab(k)+' (L)',s:S.hd})});['Total liter','Drum (desimal)','Drum (dibulatkan)','Liter setelah dibulatkan'].forEach(function(h){h5.push({v:h,s:S.hd})});r5.push(h5);
-      OR.forEach(function(p){var dr=Math.ceil(p.qty/DR-1e-9);tl5+=p.qty;td5+=dr;var row=[{v:p.pn,s:{bd:1,b:1}},{v:p.dl.join(' / '),s:S.tw}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.qty,s:S.totn},{v:Math.round(p.qty/DR*10)/10,s:{bd:1,al:'right',nf:'#,##0.0'}},{v:dr,s:{bd:1,al:'center',b:1,bg:LB,c:NAVY}},{v:dr*DR,s:S.q});if(p.dl.length>1)ht5[r5.length]=Math.min(60,16*p.dl.length+4);r5.push(row)});
+      var h5=[{v:'Part number',s:S.hdl},{v:'Deskripsi',s:S.hdl}];mon.forEach(function(k){h5.push({v:lab(k)+' (L)',s:S.hd})});['Total liter','Drum (desimal)','Drum (dibulatkan)','Liter setelah dibulatkan','Stok gudang (L)','Kekurangan (L)','Status stok'].forEach(function(h){h5.push({v:h,s:S.hd})});r5.push(h5);
+      OR.forEach(function(p){var dr=Math.ceil(p.qty/DR-1e-9);tl5+=p.qty;td5+=dr;var row=[{v:p.pn,s:{bd:1,b:1}},{v:p.dl.join(' / '),s:S.tw}];p.mo.forEach(function(v){row.push({v:v||'',s:S.q})});row.push({v:p.qty,s:S.totn},{v:Math.round(p.qty/DR*10)/10,s:{bd:1,al:'right',nf:'#,##0.0'}},{v:dr,s:{bd:1,al:'center',b:1,bg:LB,c:NAVY}},{v:dr*DR,s:S.q});
+        var sk=stokOli(p.pn);if(sk.t==='ok'){var kr=Math.max(0,p.qty-sk.bal);row.push({v:sk.bal,s:S.q},{v:kr||'',s:kr>0?{bd:1,al:'right',nf:'#,##0.##',b:1,c:'A12222',bg:LR}:S.q},{v:kr>0?'Kurang':'Cukup',s:kr>0?S.late:S.mon})}else if(sk.t==='uom'){row.push({v:sk.bal,s:S.q},{v:'',s:S.t},{v:'Satuan '+sk.uom,s:S.c})}else row.push({v:'',s:S.t},{v:'',s:S.t},{v:sk.t==='none'?'Belum di gudang':'',s:S.c});if(p.dl.length>1)ht5[r5.length]=Math.min(60,16*p.dl.length+4);r5.push(row)});
       if(!OR.length)r5.push([{v:'Tidak ada oli (satuan Liter) pada periode & model yang dipilih.',s:S.sub}]);
-      var sh5={name:'Summary Oil',tab:'14532D',cols:[20,40].concat(mon.map(function(){return 13})).concat([13,14,16,20]),rows:r5,heights:ht5,freeze:{c:2,r:4}};
+      var sh5={name:'Summary Oil',tab:'14532D',cols:[20,40].concat(mon.map(function(){return 13})).concat([13,14,16,20,15,15,17]),rows:r5,heights:ht5,freeze:{c:2,r:4}};
       var sh4={name:'Forecast Part',tab:'C9810A',cols:[20,42,9].concat(mon.map(function(){return 12})).concat([12]),rows:r4,merges:mg4,heights:ht4,freeze:{c:2,r:0}};
       sh1.heights=sh1.heights||{};
       var fn='Forecast_Service_'+per.replace(/ – /g,'_sd_').replace(/\s/g,'')+(sel.length&&sel.length<=3?'_'+sel.join('-').replace(/[^\w\-]+/g,''):sel.length?'_'+sel.length+'model':'')+'.xlsx';
