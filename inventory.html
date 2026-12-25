@@ -361,7 +361,7 @@ PAGES.dashboard=function(){
 
 /* ---------- 2. MASTER SPAREPART ---------- */
 PAGES.master=function(){
- V().innerHTML=head('Master Data Sparepart','Daftar seluruh part, kategori, stok minimum dan lokasi rak','<button class="btn" id="mx">⬇ Excel</button>'+(CAN('master')?'<button class="btn pri" id="madd">+ Part Baru</button>':''))+noAccess('master')+
+ V().innerHTML=head('Master Data Sparepart','','<button class="btn" id="mx">⬇ Excel</button>'+(CAN('master')?'<button class="btn pri" id="madd">+ Part Baru</button>':''))+noAccess('master')+
   '<div class="card"><div class="tb"><input id="q" placeholder="Cari kode / nama / part number…"><select id="fc"></select><select id="fs"><option value="">Semua status</option><option>AMAN</option><option>HAMPIR HABIS</option><option>HABIS</option></select><label class="chk"><input type="checkbox" id="fk"> Kritis saja</label></div><div id="t"></div></div>';
  D.stock().then(function(S){var cat=$('#fc');cat.innerHTML=optList(catOpts(S),'','Semua kategori');
   var T=Table($('#t'),{rows:S,sort:{k:'code',d:1},onRow:CAN('master')?function(r){partForm(r)}:null,cols:[{k:'code',t:'Kode',m:1},{k:'name',t:'Nama Part',f:function(r){return'<b>'+esc(r.name)+'</b>'+(r.is_critical?' '+pill('Kritis','bad'):'')}},{k:'pn_oem',t:'Part Number'},{k:'category',t:'Kategori'},{k:'uom',t:'Sat.'},{k:'min_stock',t:'Min',n:1,f:function(r){return NF(r.min_stock)}},{k:'balance',t:'Stok',n:1,f:function(r){return'<b>'+NF(r.balance)+'</b>'}},{k:'last_price',t:'Harga',n:1,f:function(r){return RP(r.last_price)+(r.std_price>0?' <span class="note" title="Harga standar">★</span>':'')}},{k:'rack',t:'Rak'},{k:'status',t:'Status',f:function(r){return sp(r.status)}}]});
@@ -386,7 +386,7 @@ function partForm(p){var n=!p;p=p||{};
 
 /* ---------- 3. STOCK MANAGEMENT ---------- */
 PAGES.stock=function(){
- V().innerHTML=head('Stock Management','Posisi stok per part dan per gudang · stok oli (Liter) dipisah di kolom sendiri','<button class="btn" id="sx">⬇ Excel</button>')+
+ V().innerHTML=head('Stock Management','','<button class="btn" id="sx">⬇ Excel</button>')+
   '<div class="card"><div class="tb"><input id="q" placeholder="Cari part…"><select id="fw"></select><select id="fu"></select><select id="fj"><option value="">Oli &amp; non-oli</option><option value="oli">Oli saja</option><option value="non">Non-oli saja</option></select><select id="fs"><option value="">Semua status</option><option>AMAN</option><option>HAMPIR HABIS</option><option>HABIS</option></select></div><div id="t"></div></div>';
  Promise.all([D.stock(),D.wh(),whMap()]).then(function(a){var S=a[0],W=a[1],M=a[2];$('#fw').innerHTML=optList(W.map(function(w){return[w.wh_code,w.wh_code+' · '+w.name]}),'','Semua gudang');
   var UC={};S.forEach(function(p){if(p.unit_category)UC[p.unit_category]=1});$('#fu').innerHTML=optList(Object.keys(UC).sort(),'','Semua kategori unit');
@@ -409,7 +409,7 @@ function cardModal(p){var m=modal('Kartu Stok · '+p.code+' · '+p.name,'<div cl
 
 /* ---------- 4. STOCK IN ---------- */
 PAGES.in=function(){
- V().innerHTML=head('Stock In · Barang Masuk','Catat penerimaan barang — stok otomatis bertambah')+noAccess('stock_in')+'<div class="card" id="fm"></div><div class="card"><h3>Riwayat Barang Masuk</h3><div class="tb"><input id="q" placeholder="Cari no. dokumen / part / supplier…"><input type="date" id="d1"><input type="date" id="d2"><button class="btn" id="hx">⬇ Excel</button></div><div id="t"></div></div>';
+ V().innerHTML=head('Stock In · Barang Masuk','')+noAccess('stock_in')+'<div class="card" id="fm"></div><div class="card"><h3>Riwayat Barang Masuk</h3><div class="tb"><input id="q" placeholder="Cari no. dokumen / part / supplier…"><input type="date" id="d1"><input type="date" id="d2"><button class="btn" id="hx">⬇ Excel</button></div><div id="t"></div></div>';
  Promise.all([D.stock(),D.wh(),api('GET','inv_po?select=po_id,po_no,supplier,status&status=in.(Disetujui,Dipesan,Diterima Sebagian)&order=po_id.desc')]).then(function(a){var W=a[1],POs=a[2];
   if(CAN('stock_in')){$('#fm').innerHTML='<h3>Form Barang Masuk</h3><div class="fg">'+fld('Tanggal','<input type="date" id="dt" value="'+today()+'">')+fld('Gudang tujuan',whSel(W,'wh','GU'))+fld('Dari PO (opsional)','<select id="po">'+optList(POs.map(function(p){return[p.po_id,p.po_no+' · '+(p.supplier||'')]}),'','— tanpa PO —')+'</select>')+fld('Supplier','<input id="sup">')+fld('No. Surat Jalan / Invoice','<input id="ref">')+fld('Penerima','<input id="rcv" value="'+esc((ME.email||'').split('@')[0])+'">')+fld('Catatan','<input id="nt">','w2')+'</div><div id="le"></div><div class="fa"><button class="btn pri" id="sv">Simpan Barang Masuk</button></div>';
    var LE=LinesEditor($('#le'),{price:1});
@@ -428,7 +428,7 @@ function histIn(){api('GET','v_inv_ledger?tipe=eq.MASUK&select=*&order=tgl.desc,
 
 /* ---------- 5. STOCK OUT ---------- */
 PAGES.out=function(){
- V().innerHTML=head('Stock Out · Barang Keluar','Catat pemakaian part — stok otomatis berkurang')+noAccess('stock_out')+'<div class="card" id="fm"></div><div class="card"><h3>Riwayat Barang Keluar</h3><div class="tb"><input id="q" placeholder="Cari no. dokumen / part / unit…"><input type="date" id="d1"><input type="date" id="d2"><button class="btn" id="hx">⬇ Excel</button></div><div id="t"></div></div>';
+ V().innerHTML=head('Stock Out · Barang Keluar','')+noAccess('stock_out')+'<div class="card" id="fm"></div><div class="card"><h3>Riwayat Barang Keluar</h3><div class="tb"><input id="q" placeholder="Cari no. dokumen / part / unit…"><input type="date" id="d1"><input type="date" id="d2"><button class="btn" id="hx">⬇ Excel</button></div><div id="t"></div></div>';
  Promise.all([D.stock(),D.wh(),whMap(),D.units(),D.mechs()]).then(function(a){var W=a[1],M=a[2],U=a[3],MC=a[4];
   if(CAN('stock_out')){$('#fm').innerHTML='<h3>Form Barang Keluar</h3><div class="fg">'+fld('Tanggal','<input type="date" id="dt" value="'+today()+'">')+fld('Gudang asal',whSel(W,'wh','GU'))+fld('Unit','<input id="un" list="ul" placeholder="mis. DT-101"><datalist id="ul">'+U.map(function(u){return'<option>'+esc(u)+'</option>'}).join('')+'</datalist>')+fld('HM / KM Unit','<input id="hm" type="number" step="any">')+
    fld('Alasan','<select id="rs">'+optList(['Breakdown','Service berkala','Preventive','Perbaikan','Pemakaian umum','Lainnya'],'Breakdown')+'</select>')+fld('Mekanik','<input id="mk" list="ml"><datalist id="ml">'+MC.map(function(u){return'<option>'+esc(u)+'</option>'}).join('')+'</datalist>')+fld('Pemohon','<input id="rq">')+fld('No. WO / Referensi','<input id="wo">')+'</div><div id="le"></div><div class="fa"><button class="btn pri" id="sv">Simpan Barang Keluar</button></div>';
@@ -445,7 +445,7 @@ PAGES.out=function(){
 
 /* ---------- 6. WAREHOUSE TRANSFER ---------- */
 PAGES.transfer=function(){
- V().innerHTML=head('Warehouse Transfer','Pindah stok antar gudang — stok gudang asal berkurang, tujuan bertambah')+noAccess('transfer')+'<div class="card" id="fm"></div><div class="card"><h3>Riwayat Transfer</h3><div class="tb"><input id="q" placeholder="Cari no. transfer…"></div><div id="t"></div></div>';
+ V().innerHTML=head('Warehouse Transfer','')+noAccess('transfer')+'<div class="card" id="fm"></div><div class="card"><h3>Riwayat Transfer</h3><div class="tb"><input id="q" placeholder="Cari no. transfer…"></div><div id="t"></div></div>';
  Promise.all([D.stock(),D.wh(),whMap()]).then(function(a){var W=a[1],M=a[2];
   if(CAN('transfer')){$('#fm').innerHTML='<h3>Form Transfer</h3><div class="fg">'+fld('Tanggal','<input type="date" id="dt" value="'+today()+'">')+fld('Dari gudang',whSel(W,'fr',W[0]&&W[0].wh_code))+fld('Ke gudang',whSel(W,'to',W[1]&&W[1].wh_code))+fld('Pemohon','<input id="rq" value="'+esc((ME.email||'').split('@')[0])+'">')+fld('Catatan','<input id="nt">','w2')+'</div><div id="le"></div><div class="fa"><button class="btn pri" id="sv">Proses Transfer</button></div>';
    var av=function(p){return M[p.code+'|'+$('#fr').value]||0};var LE=LinesEditor($('#le'),{avail:av,availLabel:'di gudang asal',filter:function(p){return true}});$('#fr').onchange=function(){LE.redraw()};
@@ -460,7 +460,7 @@ PAGES.transfer=function(){
 
 /* ---------- 8. STOCK OPNAME ---------- */
 PAGES.opname=function(){
- V().innerHTML=head('Stock Opname','Hitung fisik, bandingkan dengan sistem, lalu posting selisih',CAN('opname')?'<button class="btn pri" id="on">+ Opname Baru</button>':'')+noAccess('opname')+'<div class="card"><div id="t"></div></div>';
+ V().innerHTML=head('Stock Opname','',CAN('opname')?'<button class="btn pri" id="on">+ Opname Baru</button>':'')+noAccess('opname')+'<div class="card"><div id="t"></div></div>';
  Promise.all([api('GET','inv_opname?select=*&order=opname_id.desc&limit=500'),api('GET','inv_opname_line?select=opname_id,system_qty,counted_qty&limit=20000'),D.wh(),D.stock()]).then(function(a){var A={};a[1].forEach(function(l){var x=A[l.opname_id]=A[l.opname_id]||{n:0,c:0,sel:0};x.n++;if(l.counted_qty!=null){x.c++;if(Number(l.counted_qty)!==Number(l.system_qty))x.sel++}});
   var rows=a[0].map(function(o){return Object.assign({},o,{n:(A[o.opname_id]||{}).n||0,c:(A[o.opname_id]||{}).c||0,sel:(A[o.opname_id]||{}).sel||0})});
   Table($('#t'),{rows:rows,sort:{k:'so_no',d:-1},onRow:function(r){opnameView(r,a[3])},cols:[{k:'so_date',t:'Tanggal',f:function(r){return fmtD(r.so_date)}},{k:'so_no',t:'No. Opname',m:1},{k:'wh_code',t:'Gudang'},{k:'n',t:'Item',n:1},{k:'c',t:'Sudah dihitung',n:1,f:function(r){return r.c+' / '+r.n}},{k:'sel',t:'Selisih',n:1,f:function(r){return r.sel?'<b style="color:var(--bad)">'+r.sel+'</b>':'0'}},{k:'status',t:'Status',f:function(r){return sp(r.status==='Posted'?'Selesai':r.status)}}],empty:'Belum ada stock opname.'});
@@ -487,7 +487,7 @@ function opnameView(o,S){var P={};S.forEach(function(p){P[p.code]=p});var draft=
 
 /* ---------- 9. FAST / SLOW MOVING ---------- */
 PAGES.moving=function(){
- V().innerHTML=head('Fast Moving & Slow Moving','Klasifikasi otomatis dari jumlah transaksi keluar 90 hari terakhir','<button class="btn" id="mx">⬇ Excel</button>')+'<div id="k"></div><div class="card"><div class="tb"><input id="q" placeholder="Cari part…"><select id="fk"><option value="">Semua kelas</option><option>Fast Moving</option><option>Slow Moving</option><option>Non Moving</option></select></div><div id="t"></div></div>';
+ V().innerHTML=head('Fast Moving & Slow Moving','','<button class="btn" id="mx">⬇ Excel</button>')+'<div id="k"></div><div class="card"><div class="tb"><input id="q" placeholder="Cari part…"><select id="fk"><option value="">Semua kelas</option><option>Fast Moving</option><option>Slow Moving</option><option>Non Moving</option></select></div><div id="t"></div></div>';
  Promise.all([api('GET','v_inv_movement?select=*&order=qty_90.desc&limit=5000'),D.settings()]).then(function(a){var R=a[0],f=a[1].fast_trx_90||3;
   var c={'Fast Moving':0,'Slow Moving':0,'Non Moving':0};R.forEach(function(r){c[r.kelas]=(c[r.kelas]||0)+1});
   $('#k').innerHTML='<div class="kpis s">'+kpi('Fast Moving',c['Fast Moving'],'≥ '+f+' transaksi / 90 hari','ok','🚀')+kpi('Slow Moving',c['Slow Moving'],'transaksi < '+f,'warn','🐢')+kpi('Non Moving',c['Non Moving'],'tidak ada pemakaian 90 hari','bad','💤')+'</div>';
@@ -497,7 +497,7 @@ PAGES.moving=function(){
 
 /* ---------- 10. CRITICAL SPAREPART ---------- */
 PAGES.critical=function(){
- V().innerHTML=head('Critical Sparepart','Part yang harus selalu tersedia, dan rekomendasi pemesanan ulang','<button class="btn" id="mx">⬇ Excel</button>')+'<div id="k"></div><div class="card"><div class="tb"><label class="chk"><input type="checkbox" id="ko" checked> Kritis saja</label><label class="chk"><input type="checkbox" id="kb"> Perlu dipesan saja</label><input id="q" placeholder="Cari part…"></div><div id="t"></div></div>';
+ V().innerHTML=head('Critical Sparepart','','<button class="btn" id="mx">⬇ Excel</button>')+'<div id="k"></div><div class="card"><div class="tb"><label class="chk"><input type="checkbox" id="ko" checked> Kritis saja</label><label class="chk"><input type="checkbox" id="kb"> Perlu dipesan saja</label><input id="q" placeholder="Cari part…"></div><div id="t"></div></div>';
  api('GET','v_inv_reorder?select=*&order=balance.asc&limit=5000').then(function(R){
   var kr=R.filter(function(r){return r.is_critical}),bad=kr.filter(function(r){return r.status!=='AMAN'});
   $('#k').innerHTML='<div class="kpis s">'+kpi('Part Kritis',kr.length,'ditandai kritis','pur','🔥')+kpi('Kritis Tidak Aman',bad.length,'stok ≤ minimum','bad','⛔')+kpi('Perlu Dipesan',R.filter(function(r){return+r.qty_suggest>0}).length,'saran qty > 0','warn','🛒')+'</div>';
@@ -508,7 +508,7 @@ PAGES.critical=function(){
 
 /* ---------- 11. MAINTENANCE SPAREPART ---------- */
 PAGES.maint=function(){
- V().innerHTML=head('Maintenance Sparepart','Permintaan part dari mekanik/planner, kebutuhan service, dan pemakaian per unit',CAN('request')?'<button class="btn pri" id="rn">+ Permintaan Part</button>':'')+
+ V().innerHTML=head('Maintenance Sparepart','',CAN('request')?'<button class="btn pri" id="rn">+ Permintaan Part</button>':'')+
   '<div class="tabs"><button class="on" data-t="req">Permintaan</button><button data-t="svc">Kebutuhan Service</button><button data-t="unit">Pemakaian per Unit</button></div><div class="card" id="t"></div>';
  var tab='req';function go(){$$('.tabs button').forEach(function(b){b.className=b.dataset.t===tab?'on':''});({req:tReq,svc:tSvc,unit:tUnit})[tab]()}
  $$('.tabs button').forEach(function(b){b.onclick=function(){tab=b.dataset.t;go()}});
@@ -532,7 +532,7 @@ function tUnit(){api('GET','v_inv_usage_unit?select=*&order=bulan.desc,qty.desc&
 
 /* ---------- 12. REPORTS ---------- */
 PAGES.reports=function(){
- V().innerHTML=head('Inventory Reports','Laporan siap unduh ke Excel')+'<div class="tb card"><label class="f"><span>Dari</span><input type="date" id="d1" value="'+today().slice(0,8)+'01"></label><label class="f"><span>Sampai</span><input type="date" id="d2" value="'+today()+'"></label><label class="f"><span>Gudang</span><select id="wh"></select></label></div><div class="rgrid" id="rg"></div><div class="card"><h3>Pratinjau</h3><div id="t"><div class="empty">Pilih laporan di atas.</div></div></div>';
+ V().innerHTML=head('Inventory Reports','')+'<div class="tb card"><label class="f"><span>Dari</span><input type="date" id="d1" value="'+today().slice(0,8)+'01"></label><label class="f"><span>Sampai</span><input type="date" id="d2" value="'+today()+'"></label><label class="f"><span>Gudang</span><select id="wh"></select></label></div><div class="rgrid" id="rg"></div><div class="card"><h3>Pratinjau</h3><div id="t"><div class="empty">Pilih laporan di atas.</div></div></div>';
  Promise.all([D.stock(),D.wh()]).then(function(a){var S=a[0],P={};S.forEach(function(p){P[p.code]=p});$('#wh').innerHTML=optList(a[1].map(function(w){return[w.wh_code,w.wh_code+' · '+w.name]}),'','Semua gudang');
   var R=[{id:'stok',t:'Laporan Stok',d:'Posisi stok seluruh part',cols:[{k:'code',t:'Kode'},{k:'name',t:'Nama'},{k:'category',t:'Kategori'},{k:'uom',t:'Sat.'},{k:'balance',t:'Stok',n:1},{k:'min_stock',t:'Min',n:1},{k:'status',t:'Status'},{k:'last_price',t:'Harga',n:1,rp:1},{k:'stock_value',t:'Nilai',n:1,rp:1}],rows:function(){return Promise.resolve(S)}},
    {id:'mutasi',t:'Mutasi Stok',d:'Semua pergerakan pada periode',cols:[{k:'tgl',t:'Tanggal'},{k:'tipe',t:'Jenis'},{k:'doc_no',t:'No. Dokumen'},{k:'part_code',t:'Kode'},{k:'name',t:'Nama'},{k:'wh_code',t:'Gudang'},{k:'qty',t:'Qty',n:1},{k:'ket',t:'Keterangan'}],rows:function(){return ledger().then(function(L){return L})}},
@@ -562,7 +562,7 @@ function matrix(){var rows=[['Dashboard & lihat data','viewer'],['Master part','
 function poCalc(lines,disc,ppn,pbb){var tot=lines.reduce(function(a,l){return a+(+l.qty||0)*(+l.unit_price||0)},0),sub=tot-(+disc||0),pp=sub*(+ppn||0)/100;return{tot:tot,disc:+disc||0,sub:sub,ppn:pp,pbb:+pbb||0,grand:sub+pp+(+pbb||0)}}
 var ROMAWI=null;
 PAGES.po=function(){var tab=(PAGES.po.tab||'list');
- V().innerHTML=head('Purchase Order','Buat PO sesuai form MSM, pantau penerimaan, dan telusuri riwayat harga per vendor',CAN('po')?'<button class="btn pri" id="pn">+ PO Baru</button>':'')+noAccess('po')+
+ V().innerHTML=head('Purchase Order','',CAN('po')?'<button class="btn pri" id="pn">+ PO Baru</button>':'')+noAccess('po')+
   '<div class="tabs"><button data-t="list">Daftar PO</button><button data-t="hist">Riwayat Pembelian &amp; Harga</button></div><div id="pc"></div>';
  $$('.tabs button').forEach(function(b){b.className=b.dataset.t===tab?'on':'';b.onclick=function(){PAGES.po.tab=b.dataset.t;PAGES.po()}});
  if($('#pn'))$('#pn').onclick=function(){openPoForm(null)};
