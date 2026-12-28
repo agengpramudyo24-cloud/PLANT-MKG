@@ -1364,7 +1364,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
   function learnComp(n){n=ccanon(n);if(!n||comp.indexOf(n)>=0)return;R('POST','ref_component',[{component:n}]).then(function(){comp.push(n);comp.sort();dlc()},function(){})}
   var lst=function(n){return RL.filter(function(x){return x.list_name===n}).map(function(x){return x.value})};
   var byU={};U.forEach(function(u){byU[u.unit_id]=u});
-  $('#view').innerHTML=CSS+'<div class="bar" style="margin-bottom:10px"><div class="seg" id="itabs"><button data-t="f1">Form 1 · Harian (HM/KM/BBM/P2H)</button><button data-t="f2">Form 2 · Breakdown / WO</button><button data-t="f3">Form 3 · Service &amp; Komponen</button><button data-t="f4">Form 4 · Aktivitas Mekanik</button><button data-t="dt">Data (tabel edit)</button><button data-t="hist">Riwayat perubahan</button><button data-t="gp">Plan Greasing</button><button data-t="cfg">Pengaturan HM/KM per hari</button></div></div><div id="ipw"><div id="ipg"></div><div id="gx" style="margin-top:14px"></div></div><datalist id="dl_m"></datalist><datalist id="dl_c"></datalist><datalist id="dl_t">'+TIMES.map(function(t){return'<option value="'+t+'">'}).join('')+'</datalist>';
+  $('#view').innerHTML=CSS+'<div class="bar" style="margin-bottom:10px"><div class="seg" id="itabs"><button data-t="f1">Form 1 · Harian (HM/KM/BBM/P2H)</button><button data-t="f2">Form 2 · Breakdown / WO</button><button data-t="f3">Form 3 · Service &amp; Komponen</button><button data-t="f4">Form 4 · Aktivitas Mekanik</button><button data-t="hist">Riwayat perubahan</button><button data-t="gp">Plan Greasing</button><button data-t="cfg">Pengaturan HM/KM per hari</button><button data-t="pm">Master Pompa Air</button></div></div><div id="ipw"><div id="ipg"></div><div id="gx" style="margin-top:14px"></div></div><datalist id="dl_m"></datalist><datalist id="dl_c"></datalist><datalist id="dl_t">'+TIMES.map(function(t){return'<option value="'+t+'">'}).join('')+'</datalist>';
   dlm();dlc();
   var MECHONLY=window.PMS_MECH&&!window.PMS_EDITOR;if(MECHONLY)Array.prototype.forEach.call(document.querySelectorAll('#itabs button'),function(b){if(b.dataset.t!=='f4')b.remove()});
   $('#itabs').onclick=function(e){var b=e.target.closest('button');if(b){st.tab=b.dataset.t;show()}};
@@ -1588,7 +1588,7 @@ function draw(U,MECH,RC,COMP,RL,LAST,BDC){
     load();
   }
 
-  function show(){window._gxReload=null;document.querySelectorAll('#itabs button').forEach(function(b){b.className=b.dataset.t===st.tab?'on':''});({f1:f1w,f2:f2,f3:f3,f4:f4,dt:gridPage,hist:function(){histMount($('#ipg'),{})},cfg:cfg,gp:gp})[st.tab]();var gx=$('#gx');gx.innerHTML='';if(FORMGRID[st.tab]&&!MECHONLY)gridMount(gx,FORMGRID[st.tab],true)}
+  function show(){window._gxReload=null;document.querySelectorAll('#itabs button').forEach(function(b){b.className=b.dataset.t===st.tab?'on':''});({f1:f1w,f2:f2,f3:f3,f4:f4,pm:function(){window.pumpMaster($('#ipg'))},hist:function(){histMount($('#ipg'),{})},cfg:cfg,gp:gp})[st.tab]();var gx=$('#gx');gx.innerHTML='';if(FORMGRID[st.tab]&&!MECHONLY)gridMount(gx,FORMGRID[st.tab],true)}
 
   /* ---- util form ---- */
   function msg(t,ok){var m=$('#fm');if(m){m.className='fm '+(ok?'ok':'er');m.textContent=t}}
@@ -2543,13 +2543,13 @@ function achInfo(a){var s=S.set,x=d2n(a.date),best=null;
  return{plan:best,diff:df,ket:df<0?'Lebih awal':df===0?'Tepat waktu':'Terlambat',cls:df<0?'Lebih':df===0?'Tepat':'Terlambat'}}
 function calcPlanDates(code){var m=S.machines.filter(function(x){return x.code===code})[0];if(!m||m.status!=='Aktif'||!m.first)return[];var f=d2n(m.first),I=+S.set.interval||14,E=d2n(S.set.end),r=[];for(var n=0;n<60;n++){var d=f+I*n;if(d>E)break;r.push(d)}return r}
 /* ---------- tampilan ---------- */
-var TABS=[['notif','Notifikasi'],['plan','Plan'],['ach','Achievement'],['rekap','Rekap & Forecast Oli'],['master','Master']];
+var TABS=[['notif','Notifikasi'],['plan','Plan'],['ach','Achievement'],['rekap','Rekap & Forecast Oli']];
 function stl(st){return st==='HARI INI'?'HARI':st}
 function stb(st){return'<span class="st '+stl(st)+'">'+st+'</span>'}
 function drawTabs(){$('#tabs').innerHTML=TABS.map(function(t){return'<button data-t="'+t[0]+'" class="'+(t[0]===TAB?'on':'')+'">'+t[1]+'</button>'}).join('');$$('#tabs button').forEach(function(b){b.onclick=function(){TAB=b.dataset.t;render()}})}
 function render(){drawTabs();({notif:vNotif,plan:vPlan,ach:vAch,rekap:vRekap,master:vMaster})[TAB]()}
 function vNotif(){var P=calc(),cnt={'TERLEWAT':0,'HARI INI':0,'SEGERA':0,'Terjadwal':0,'Selesai':0};P.forEach(function(p){cnt[p.st]++});var due=P.filter(function(p){return p.st==='TERLEWAT'||p.st==='HARI INI'||p.st==='SEGERA'}),n=due.length;
- var nf=S.machines.filter(function(m){return m.status==='Aktif'&&!m.first}),h=nf.length?'<div class="alert warn">'+nf.length+' mesin aktif belum punya Tgl Service Pertama, jadi belum masuk plan. Isi di tab Master: '+nf.map(function(m){return esc(m.code)}).join(', ')+'.</div>':'';h+=n?'<div class="alert bad">PERHATIAN: '+n+' service perlu dikerjakan ('+cnt['TERLEWAT']+' terlewat, '+cnt['HARI INI']+' hari ini, '+cnt['SEGERA']+' segera / H-'+S.set.notif+')</div>':'<div class="alert ok">Tidak ada service yang jatuh tempo.</div>';
+ var nf=S.machines.filter(function(m){return m.status==='Aktif'&&!m.first}),h=nf.length?'<div class="alert warn">'+nf.length+' mesin aktif belum punya Tgl Service Pertama, jadi belum masuk plan. Isi di Form Input, tab Master Pompa Air: '+nf.map(function(m){return esc(m.code)}).join(', ')+'.</div>':'';h+=n?'<div class="alert bad">PERHATIAN: '+n+' service perlu dikerjakan ('+cnt['TERLEWAT']+' terlewat, '+cnt['HARI INI']+' hari ini, '+cnt['SEGERA']+' segera / H-'+S.set.notif+')</div>':'<div class="alert ok">Tidak ada service yang jatuh tempo.</div>';
  h+='<div class="kp">'+[['Terlewat','TERLEWAT','var(--red)'],['Hari ini','HARI INI','var(--org)'],['Segera','SEGERA','var(--yel)'],['Terjadwal','Terjadwal','var(--blue)'],['Selesai','Selesai','var(--grn)']].map(function(k){return'<div class="k" style="--c:'+k[2]+'"><small>'+k[0]+'</small><b>'+cnt[k[1]]+'</b></div>'}).join('')+'</div>';
  h+='<div class="card"><h3>Daftar service jatuh tempo (urut tanggal)</h3>'+(n?'<div class="sc"><table><thead><tr><th>No</th><th>Tgl Plan</th><th>Kode Mesin</th><th>Nama Mesin</th><th>Pekerjaan</th><th class="n">Oli (L)</th><th>Status</th><th class="n">Sisa Hari</th><th></th></tr></thead><tbody>'+due.map(function(p,i){return'<tr class="'+stl(p.st)+'"><td>'+(i+1)+'</td><td>'+fdn(p.d)+'</td><td>'+esc(p.code)+'</td><td>'+esc(p.name)+'</td><td>Ganti oli mesin, filter solar</td><td class="n">'+p.oil+'</td><td>'+stb(p.st)+'</td><td class="n">'+p.left+'</td><td><button class="btn sm p" data-c="'+esc(p.code)+'" data-d="'+p.d+'">Catat selesai</button></td></tr>'}).join('')+'</tbody></table></div>':'<div class="note">Kosong. Semua service sudah selesai atau masih jauh.</div>')+'<p class="note">Status dihitung ulang tiap halaman dibuka. Klik "Catat selesai" untuk mengisi Achievement dengan data mesin tersebut.</p></div>';
  $('#pg').innerHTML=h;$$('#pg [data-c]').forEach(function(b){b.onclick=function(){pre={code:b.dataset.c,date:TODAY};TAB='ach';render()}})}
@@ -2585,7 +2585,7 @@ function vRekap(){var P=calc(),Q=quarters(P).map(function(q){var pl=P.filter(fun
  var stock=+S.set.stock||0,gap=o30-stock;
  var h='<div class="kp"><div class="k" style="--c:var(--blue)"><small>Service 30 hari ke depan</small><b>'+w30.length+'</b></div><div class="k" style="--c:var(--org)"><small>Kebutuhan oli 30 hari</small><b>'+NF(o30)+' L</b></div><div class="k" style="--c:var(--yel)"><small>Filter solar 30 hari</small><b>'+NF(f30,0)+' pcs</b></div><div class="k" style="--c:'+(gap>0?'var(--red)':'var(--grn)')+'"><small>Stok oli gudang</small><b>'+NF(stock)+' L</b><small>'+(gap>0?'Kurang '+NF(gap)+' L':'Cukup untuk 30 hari')+'</small></div><div class="k" style="--c:var(--navy)"><small>Oli s/d akhir plan</small><b>'+NF(oall)+' L</b></div></div>';
  h+='<div class="two"><div class="card"><h3>Plan vs aktual per kuartal</h3><div class="bar"><select id="cm"><option value="o">Oli (L)</option><option value="f">Filter solar (pcs)</option><option value="n">Jumlah service</option></select></div><div id="chart"></div><div class="leg"><span><i style="background:#9db4ee"></i>Plan</span><span><i style="background:var(--blue)"></i>Aktual</span></div></div>';
- h+='<div class="card"><h3>Forecast kebutuhan per bulan</h3><div class="sc" style="max-height:330px"><table><thead><tr><th>Bulan</th><th class="n">Service</th><th class="n">Oli (L)</th><th class="n">Filter solar</th></tr></thead><tbody>'+forecastRows(up)+'</tbody></table></div><p class="note">Hanya service yang belum selesai. Stok oli bisa diisi di tab Master.</p></div></div>';
+ h+='<div class="card"><h3>Forecast kebutuhan per bulan</h3><div class="sc" style="max-height:330px"><table><thead><tr><th>Bulan</th><th class="n">Service</th><th class="n">Oli (L)</th><th class="n">Filter solar</th></tr></thead><tbody>'+forecastRows(up)+'</tbody></table></div><p class="note">Hanya service yang belum selesai. Stok oli diisi di Form Input, tab Master Pompa Air.</p></div></div>';
  h+='<div class="card"><h3>Rekap per 3 bulan (kuartal)</h3><div class="sc h"><table><thead><tr><th>Kuartal</th><th>Mulai</th><th>Selesai</th><th class="n">Jumlah Service Plan</th><th class="n">Service Selesai</th><th class="n">Pencapaian</th><th class="n">Plan Oli (L)</th><th class="n">Aktual Oli (L)</th><th class="n">Plan Filter Solar</th><th class="n">Aktual Filter Solar</th></tr></thead><tbody>'+Q.map(function(r){return'<tr><td><b>'+r.q+'</b></td><td>'+fdn(r.st)+'</td><td>'+fdn(r.en)+'</td><td class="n">'+r.n+'</td><td class="n">'+r.done+'</td><td class="n">'+(r.pct==null?'':'<b style="color:'+(r.pct>=.85?'var(--grn)':r.pct>=.6?'var(--org)':'var(--red)')+'">'+Math.round(r.pct*100)+'%</b>')+'</td><td class="n">'+NF(r.po)+'</td><td class="n">'+NF(r.ao)+'</td><td class="n">'+r.pf+'</td><td class="n">'+r.af+'</td></tr>'}).join('')+'</tbody></table></div></div>';
  $('#pg').innerHTML=h;REK=Q;function dc(){chart(Q,$('#cm').value)}$('#cm').onchange=dc;dc()}
 var REK=[];
@@ -2637,6 +2637,11 @@ window.pumpPage=function(view){
  var sr=h.attachShadow({mode:'open'});sr.innerHTML='<style>'+PUMP_CSS+'</style>'+'<div class="root"><div class="hd"><div class="tabs" id="tabs"></div><button class="btn" id="xl">Unduh Excel</button></div><div id="pg"></div></div>';ROOT=sr;
  TODAY=d2n(realToday());TAB='notif';
  return loadAll().then(function(){$('#xl').onclick=dl;render()})};
+
+window.pumpMaster=function(el){
+ el.innerHTML='<div id="pumpmhost"></div>';var h=el.querySelector('#pumpmhost');
+ var sr=h.attachShadow({mode:'open'});sr.innerHTML='<style>'+PUMP_CSS+'</style><div class="root"><div id="pg"></div></div>';ROOT=sr;TODAY=d2n(realToday());
+ return loadAll().then(function(){vMaster()},fail)};
 })();
 </script>
 </body></html>
