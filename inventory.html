@@ -367,14 +367,80 @@ PAGES.dashboard=function(){
 
 /* ---------- 2. MASTER SPAREPART ---------- */
 PAGES.master=function(){
- V().innerHTML=head('Master Data Sparepart','','<button class="btn" id="mx">⬇ Excel</button>'+(CAN('master')?'<button class="btn pri" id="madd">+ Part Baru</button>':''))+noAccess('master')+
+ V().innerHTML=head('Master Data Sparepart','','<button class="btn" id="mx">⬇ Excel</button>'+(CAN('master')?'<button class="btn" id="mi">⬆ Import Excel</button>':'')+(CAN('master')?'<button class="btn pri" id="madd">+ Part Baru</button>':''))+noAccess('master')+
   '<div class="card"><div class="tb"><input id="q" placeholder="Cari kode / nama / part number…"><select id="fc"></select><select id="fs"><option value="">Semua status</option><option>AMAN</option><option>HAMPIR HABIS</option><option>HABIS</option></select><label class="chk"><input type="checkbox" id="fk"> Kritis saja</label></div><div id="t"></div></div>';
  D.stock().then(function(S){var cat=$('#fc');cat.innerHTML=optList(catOpts(S),'','Semua kategori');
   var T=Table($('#t'),{rows:S,sort:{k:'code',d:1},onRow:CAN('master')?function(r){partForm(r)}:null,cols:[{k:'code',t:'Kode',m:1},{k:'name',t:'Nama Part',f:function(r){return'<b>'+esc(r.name)+'</b>'+(r.is_critical?' '+pill('Kritis','bad'):'')}},{k:'pn_oem',t:'Part Number'},{k:'category',t:'Kategori'},{k:'uom',t:'Sat.'},{k:'min_stock',t:'Min',n:1,f:function(r){return NF(r.min_stock)}},{k:'balance',t:'Stok',n:1,f:function(r){return'<b>'+NF(r.balance)+'</b>'}},{k:'last_price',t:'Harga',n:1,f:function(r){return RP(r.last_price)+(r.std_price>0?' <span class="note" title="Harga standar">★</span>':'')}},{k:'rack',t:'Rak'},{k:'status',t:'Status',f:function(r){return sp(r.status)}}]});
   function ap(){T.set(filterRows(S,$('#q').value,function(p){return p.q||(p.code+' '+p.name)}).filter(function(p){return(!cat.value||p.category===cat.value)&&(!$('#fs').value||p.status===$('#fs').value)&&(!$('#fk').checked||p.is_critical)}))}
   $('#q').oninput=debounce(ap,150);cat.onchange=$('#fs').onchange=$('#fk').onchange=ap;
-  $('#mx').onclick=function(){exportXls('master-sparepart','Master Data Sparepart',[{k:'code',t:'Kode'},{k:'name',t:'Nama'},{k:'pn_oem',t:'Part Number OEM'},{k:'pn_aftermarket',t:'Part Number Aftermarket'},{k:'category',t:'Kategori'},{k:'brand_compat',t:'Brand/Unit'},{k:'uom',t:'Satuan'},{k:'min_stock',t:'Min',n:1},{k:'max_stock',t:'Max',n:1},{k:'rack',t:'Rak'},{k:'balance',t:'Stok',n:1},{k:'status',t:'Status'},{k:'last_price',t:'Harga',n:1,rp:1},{k:'std_price',t:'Harga Standar',n:1,rp:1},{k:'stock_value',t:'Nilai Stok',n:1,rp:1}],T.view)};
+  $('#mx').onclick=function(){exportXls('master-sparepart','Master Data Sparepart',[{k:'code',t:'Kode'},{k:'name',t:'Nama'},{k:'pn_oem',t:'Part Number OEM'},{k:'pn_aftermarket',t:'Part Number Aftermarket'},{k:'category',t:'Kategori'},{k:'unit_category',t:'Kategori Unit'},{k:'brand_compat',t:'Brand/Unit'},{k:'uom',t:'Satuan'},{k:'min_stock',t:'Min',n:1},{k:'max_stock',t:'Max',n:1},{k:'rack',t:'Rak'},{k:'lead_time_days',t:'Lead Time (hari)',n:1},{k:'movement_type',t:'Jenis Pergerakan'},{k:'is_critical',t:'Kritis',x:function(r){return r.is_critical?'Ya':'Tidak'}},{k:'balance',t:'Stok',n:1},{k:'status',t:'Status'},{k:'last_price',t:'Harga',n:1,rp:1},{k:'std_price',t:'Harga Standar',n:1,rp:1},{k:'stock_value',t:'Nilai Stok',n:1,rp:1}],T.view)};
+  if($('#mi'))$('#mi').onclick=partImport;
   if($('#madd'))$('#madd').onclick=function(){partForm(null)}}).catch(fail)};
+/* ---- IMPORT EXCEL MASTER PART ---- */
+async function xlsxRead(buf){
+ var u=new Uint8Array(buf),dv=new DataView(buf),e=u.length-22,td=new TextDecoder();
+ while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('File bukan .xlsx yang valid');
+ var n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true),ent={};
+ for(var i=0;i<n;i++){if(dv.getUint32(p,true)!==0x02014b50)break;var meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);ent[td.decode(u.subarray(p+46,p+46+nl))]={meth:meth,csz:csz,off:off};p+=46+nl+xl+cl}
+ async function get(name){var x=ent[name];if(!x)return null;var lo=x.off,st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),d=u.subarray(st,st+x.csz);if(x.meth===0)return td.decode(d);
+  if(typeof DecompressionStream==='undefined')throw new Error('Browser terlalu lama, gunakan Chrome / Edge terbaru');
+  return await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}
+ var X=function(s){return new DOMParser().parseFromString(s,'application/xml')};
+ var wb=X(await get('xl/workbook.xml')),sh=wb.getElementsByTagName('sheet')[0];if(!sh)throw new Error('Sheet tidak ditemukan');
+ var rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'),path='xl/worksheets/sheet1.xml';
+ var rl=await get('xl/_rels/workbook.xml.rels');if(rl){var rs=X(rl).getElementsByTagName('Relationship');for(var k=0;k<rs.length;k++)if(rs[k].getAttribute('Id')===rid){var t=rs[k].getAttribute('Target');path=t.charAt(0)==='/'?t.slice(1):'xl/'+t}}
+ var ss=[],sx=await get('xl/sharedStrings.xml');if(sx){var si=X(sx).getElementsByTagName('si');for(var a=0;a<si.length;a++){var ts=si[a].getElementsByTagName('t'),s='';for(var b=0;b<ts.length;b++)s+=ts[b].textContent;ss.push(s)}}
+ var sd=await get(path);if(!sd)throw new Error('Isi sheet tidak terbaca');
+ var cs=X(sd).getElementsByTagName('c'),rows=[];
+ for(var c=0;c<cs.length;c++){var el=cs[c],ref=el.getAttribute('r')||'',m=/^([A-Z]+)(\d+)$/.exec(ref);if(!m)continue;var col=0;for(var q=0;q<m[1].length;q++)col=col*26+m[1].charCodeAt(q)-64;col--;var ri=+m[2]-1,ty=el.getAttribute('t'),ve=el.getElementsByTagName('v')[0],v=null;
+  if(ty==='inlineStr'){var it=el.getElementsByTagName('t'),z='';for(var w=0;w<it.length;w++)z+=it[w].textContent;v=z}
+  else if(ve){var tx=ve.textContent;v=ty==='s'?ss[+tx]:ty==='str'?tx:ty==='b'?tx==='1':(isNaN(+tx)?tx:+tx)}
+  if(v==null||v==='')continue;(rows[ri]=rows[ri]||[])[col]=v}
+ return rows}
+var PIMP={kode:'code',nama:'name',partnumberoem:'pn_oem',partnumberaftermarket:'pn_aftermarket',kategori:'category',kategoriunit:'unit_category',brandunit:'brand_compat',satuan:'uom',min:'min_stock',max:'max_stock',rak:'rack',hargastandar:'std_price',leadtimehari:'lead_time_days',jenispergerakan:'movement_type',kritis:'is_critical'};
+var PIMP_NUM={min_stock:1,max_stock:1,std_price:1,lead_time_days:1},PIMP_LBL={name:'Nama',pn_oem:'PN OEM',pn_aftermarket:'PN Aftermarket',category:'Kategori',unit_category:'Kategori Unit',brand_compat:'Brand/Unit',uom:'Satuan',min_stock:'Min',max_stock:'Max',rack:'Rak',std_price:'Harga Standar',lead_time_days:'Lead Time',movement_type:'Jenis Pergerakan',is_critical:'Kritis'};
+function pNum(v){if(typeof v==='number')return v;var s=String(v).replace(/rp|\s/gi,'');if(!s)return NaN;if(s.indexOf(',')>=0&&s.indexOf('.')>=0)s=s.replace(/\./g,'').replace(',','.');else if(s.indexOf(',')>=0)s=s.replace(',','.');else if((s.match(/\./g)||[]).length>1)s=s.replace(/\./g,'');return /^-?\d+(\.\d+)?$/.test(s)?+s:NaN}
+function partImport(){
+ var m=modal('Import Excel · Master Part','<p class="note" style="margin-top:0">Pakai file hasil <b>⬇ Excel</b> dari halaman ini, lengkapi isinya, lalu pilih filenya di sini. Kolom <b>Kode</b> dipakai untuk mencocokkan part. Sel yang dikosongkan <b>tidak</b> menghapus data lama. Kolom Stok, Status, Harga, dan Nilai Stok diabaikan. Part dengan kode baru akan ditambahkan.</p><input type="file" id="pf" accept=".xlsx"><div id="pv" style="margin-top:12px"></div>',{w:980,foot:'<button class="btn" data-n>Tutup</button><button class="btn pri" id="pap" style="display:none">Terapkan ke database</button>'});
+ $('[data-n]',m).onclick=m.close;var plan=null;
+ $('#pf',m).onchange=function(){var f=this.files[0];if(!f)return;$('#pap',m).style.display='none';$('#pv',m).innerHTML='<p class="note">Membaca file…</p>';
+  Promise.all([f.arrayBuffer().then(xlsxRead),fetchAll('inv_part?select=*&order=code.asc')]).then(function(a){plan=pBuild(a[0],a[1]);pShow(m,plan)}).catch(function(e){$('#pv',m).innerHTML='<p style="color:var(--bad)">'+esc(e.message||e)+'</p>'})};
+ $('#pap',m).onclick=function(){if(!plan)return;var b=this;saveBtn(b,function(){return pApply(plan).then(function(r){BUST();plan.done=r;pShow(m,plan,1);$('#pap',m).style.display='none';toast('Import selesai')})})}}
+function pBuild(rows,cur){
+ var hr=-1,map={};for(var i=0;i<Math.min(rows.length,30);i++){var r=rows[i];if(!r)continue;for(var j=0;j<r.length;j++)if(String(r[j]==null?'':r[j]).toLowerCase().replace(/[^a-z0-9]/g,'')==='kode'){hr=i;break}if(hr>=0)break}
+ if(hr<0)throw new Error('Kolom "Kode" tidak ditemukan. Gunakan file hasil unduhan ⬇ Excel dari Master Part.');
+ rows[hr].forEach(function(h,j){var k=PIMP[String(h==null?'':h).toLowerCase().replace(/[^a-z0-9]/g,'')];if(k)map[j]=k});
+ var byCode={},byPn={};cur.forEach(function(p){byCode[p.code.toUpperCase()]=p;[p.pn_oem,p.pn_aftermarket].forEach(function(x){var k=npn(x);if(k&&!byPn[k])byPn[k]=p.code})});
+ var out={upd:[],add:[],same:0,err:[]},seen={},MV=['Auto','Fast Moving','Slow Moving','Non Moving'];
+ for(var i2=hr+1;i2<rows.length;i2++){var r2=rows[i2];if(!r2||!r2.some(function(x){return x!=null&&x!==''}))continue;var o={},raw={};Object.keys(map).forEach(function(j){var v=r2[j];if(v!=null&&String(v).trim()!=='')raw[map[j]]=typeof v==='string'?v.trim():v});
+  var code=raw.code==null?'':String(raw.code).trim(),ln=i2+1,bad=function(t){out.err.push({line:ln,code:code,msg:t})};
+  if(!code){bad('Kode kosong');continue}if(seen[code.toUpperCase()]){bad('Kode dobel di file (baris '+seen[code.toUpperCase()]+')');continue}seen[code.toUpperCase()]=ln;
+  var b={},e=null;Object.keys(raw).forEach(function(k){if(k==='code'||e)return;var v=raw[k];
+   if(PIMP_NUM[k]){v=pNum(v);if(isNaN(v)||v<0){e=PIMP_LBL[k]+' bukan angka valid';return}}
+   else if(k==='is_critical'){var s=String(v).toLowerCase();v=(s==='ya'||s==='y'||s==='true'||s==='1'||v===true)?true:(s==='tidak'||s==='t'||s==='false'||s==='0'||s==='no'||v===false)?false:null;if(v==null){e='Kritis harus Ya / Tidak';return}}
+   else if(k==='movement_type'){var f=MV.filter(function(x){return x.toLowerCase()===String(v).toLowerCase()})[0];if(!f){e='Jenis Pergerakan harus: '+MV.join(' / ');return}v=f}
+   else v=String(v);b[k]=v});
+  if(e){bad(e);continue}
+  var ex=byCode[code.toUpperCase()];
+  [b.pn_oem,b.pn_aftermarket].forEach(function(x){var k=npn(x);if(!e&&k&&byPn[k]&&byPn[k].toUpperCase()!==code.toUpperCase()&&(!ex||(x!==ex.pn_oem&&x!==ex.pn_aftermarket)))e='Part Number '+x+' sudah dipakai part '+byPn[k]});
+  if(e){bad(e);continue}
+  if(ex){var ch=[],body={};Object.keys(b).forEach(function(k){var o0=ex[k],n0=b[k];var same=PIMP_NUM[k]?(o0!=null&&+o0===+n0):(k==='is_critical'?!!o0===n0:String(o0==null?'':o0)===String(n0));if(!same){ch.push({k:k,o:o0,n:n0});body[k]=n0}});
+   if(ch.length)out.upd.push({code:ex.code,name:ex.name,ch:ch,body:body});else out.same++}
+  else{if(!b.name){bad('Part baru wajib punya Nama');continue}b.code=code;b.uom=b.uom||'PCS';out.add.push(b)}}
+ return out}
+function pFmt(k,v){return v==null||v===''?'–':k==='is_critical'?(v?'Ya':'Tidak'):k==='std_price'?RP(v):esc(v)}
+function pShow(m,P,fin){var d=P.done;
+ var kp='<div class="kpis s">'+kpi(fin?'Diperbarui':'Akan diperbarui',NF(fin?d.upd:P.upd.length,0),'part lama','ok','✏️')+kpi(fin?'Ditambahkan':'Part baru',NF(fin?d.add:P.add.length,0),'part baru','info','➕')+kpi('Tanpa perubahan',NF(P.same,0),'sudah sama','','＝')+kpi('Dilewati',NF(P.err.length+(fin?d.fail.length:0),0),'perlu dicek','bad','⚠️')+'</div>';
+ var h=kp;if(fin&&d.fail.length)h+='<p style="color:var(--bad)">Gagal disimpan: '+d.fail.map(function(x){return esc(x.code)+' ('+esc(x.msg)+')'}).join(', ')+'</p>';
+ if(P.upd.length)h+='<h4 style="margin:14px 0 6px">Perubahan part</h4><div class="scroll" style="max-height:260px"><table><thead><tr><th>Kode</th><th>Nama</th><th>Perubahan</th></tr></thead><tbody>'+P.upd.slice(0,300).map(function(u){return'<tr><td class="mono">'+esc(u.code)+'</td><td>'+esc(u.name)+'</td><td>'+u.ch.map(function(c){return PIMP_LBL[c.k]+': <span class="note">'+pFmt(c.k,c.o)+'</span> → <b>'+pFmt(c.k,c.n)+'</b>'}).join(' · ')+'</td></tr>'}).join('')+'</tbody></table></div>'+(P.upd.length>300?'<p class="note">…dan '+(P.upd.length-300)+' lainnya</p>':'');
+ if(P.add.length)h+='<h4 style="margin:14px 0 6px">Part baru</h4><div class="scroll" style="max-height:200px"><table><thead><tr><th>Kode</th><th>Nama</th><th>Part Number</th><th>Sat.</th><th>Kategori</th></tr></thead><tbody>'+P.add.slice(0,300).map(function(a){return'<tr><td class="mono">'+esc(a.code)+'</td><td>'+esc(a.name)+'</td><td>'+esc(a.pn_oem||a.pn_aftermarket||'')+'</td><td>'+esc(a.uom)+'</td><td>'+esc(a.category||'')+'</td></tr>'}).join('')+'</tbody></table></div>';
+ if(P.err.length)h+='<h4 style="margin:14px 0 6px;color:var(--bad)">Baris dilewati</h4><div class="scroll" style="max-height:200px"><table><thead><tr><th>Baris</th><th>Kode</th><th>Masalah</th></tr></thead><tbody>'+P.err.map(function(x){return'<tr><td>'+x.line+'</td><td class="mono">'+esc(x.code)+'</td><td>'+esc(x.msg)+'</td></tr>'}).join('')+'</tbody></table></div>';
+ if(!P.upd.length&&!P.add.length&&!fin)h+='<p class="note">Tidak ada yang perlu disimpan.</p>';
+ $('#pv',m).innerHTML=h;if(!fin)$('#pap',m).style.display=(P.upd.length||P.add.length)?'':'none'}
+function pApply(P){var res={upd:0,add:0,fail:[]},q=P.upd.slice(),w=[];
+ function next(){var u=q.shift();if(!u)return Promise.resolve();return api('PATCH','inv_part?code=eq.'+enc(u.code),u.body).then(function(){res.upd++}).catch(function(e){res.fail.push({code:u.code,msg:String(e&&e.message||e).slice(0,80)})}).then(next)}
+ for(var i=0;i<5;i++)w.push(next());
+ return Promise.all(w).then(function(){if(!P.add.length)return res;return api('POST','inv_part',P.add).then(function(){res.add=P.add.length}).catch(function(e){res.fail.push({code:'(part baru)',msg:String(e&&e.message||e).slice(0,120)})}).then(function(){return res})})}
 function partForm(p){var n=!p;p=p||{};
  var m=modal(n?'Part Baru':'Ubah Part · '+p.code,'<div class="fg">'+fld('Kode *','<input id="c" value="'+esc(p.code||'')+'"'+(n?'':' disabled')+'>')+fld('Nama *','<input id="n" value="'+esc(p.name||'')+'">','w2')+fld('Part Number OEM','<input id="po" value="'+esc(p.pn_oem||'')+'">')+fld('Part Number Aftermarket','<input id="pa" value="'+esc(p.pn_aftermarket||'')+'">')+
   fld('Kategori','<input id="k" list="kl" value="'+esc(p.category||'')+'"><datalist id="kl"></datalist>')+fld('Satuan','<input id="u" value="'+esc(p.uom||'PCS')+'">')+fld('Kategori Unit','<input id="uc" value="'+esc(p.unit_category||'')+'">')+fld('Brand / Kompatibel','<input id="b" value="'+esc(p.brand_compat||'')+'">')+
