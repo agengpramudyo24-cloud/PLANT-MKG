@@ -2058,7 +2058,7 @@ var $=function(s,r){return(r||document).querySelector(s)},n=function(v,d){return
 (function(){if(LOGO_URL){var l=document.getElementById('logo');l.className='logo has';l.innerHTML='<img src="'+LOGO_URL+'" alt="logo">'}})();
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 var MENU=[['Dashboard','dash'],['INPUT DATA'],['Form Input','input'],['EQUIPMENT'],['Indicator Equipment Health','unit'],
-['MAINTENANCE'],['Service Schedule','pm'],['Tyre Maintenance','tyre'],['Schedule Pompa Air','pump'],['Work Order','sheet:Work_Order'],['Daily Activity','act'],['Backlog Monitoring','backlog'],
+['MAINTENANCE'],['Service Schedule','pm'],['Tyre Maintenance','tyre'],['Schedule Pompa Air','pump'],['Work Order','sheet:Work_Order'],['Daily Activity','act'],['Backlog Monitoring','backlog'],['Achievement Backlog Part','blpart'],
 ['COMPONENT'],['Oil Sampling (SOS)','sheet:Oil_Sampling'],['Greasing','greasing'],['Component Failure','comp'],
 ['REPORT & ANALYTICS'],['Pareto Breakdown','pareto'],['Fuel Ratio','fuel'],
 ['MASTER DATA'],['Unit Master','sheet:Unit_Master']];
@@ -2068,8 +2068,8 @@ function get(key,fn,arg){return cache[key]?Promise.resolve(cache[key]):api(fn,ar
 function buildNav(){var h='';MENU.forEach(function(m){if((m[0]=='INPUT DATA'||m[1]=='input')&&!window.PMS_EDITOR&&!window.PMS_MECH)return;if(m.length==1)h+='<div class="sec">'+esc(m[0])+'</div>';else h+='<a data-p="'+m[1]+'">'+esc(m[0])+'</a>'});$('#nav').innerHTML=h;
  $('#nav').onclick=function(e){var a=e.target.closest('a');if(a){go(a.dataset.p,a.textContent);$('#side').classList.remove('open')}}}
 function go(p,t){page=p;document.querySelectorAll('#nav a').forEach(function(a){a.className=a.dataset.p==p?'on':''});$('#ttl').textContent=t||'Dashboard';$('#hh').innerHTML='';$('#view').innerHTML='<div class="load">Loading&hellip;</div>';window.scrollTo(0,0);$('#view').classList.remove('dashx');
- var f=p=='pump'?function(){return window.pumpPage()}:p=='dash'?function(){return get('dash','apiDashboard').then(pDash)}:p=='comp'?function(){return get('comp','apiCompFail').then(pComp)}:p=='act'?function(){return get('act','apiActivity').then(pAct)}:p=='input'?function(){return inputPage()}:p=='pm'?function(){return window.PMS_QUERY?svcPage():get('pm','apiPM').then(pPM)}:p=='tyre'?function(){return get('tyre','apiTyre').then(pTyre)}:p=='pareto'?function(){return get('pareto','apiPareto').then(pPareto)}:p=='backlog'?function(){return get('backlog','apiBacklog').then(pBacklog)}:p=='fuel'?function(){return get('fuel','apiFuel').then(pFuel)}:p=='greasing'?function(){var q=GR.ym||'';return get('gr:'+q,'apiGreasing',q).then(pGreasing)}:p=='unit'?function(){return get('unit','apiUnits').then(pUnit)}:function(){var nm=p.split(':')[1];return get(p,'apiSheet',nm).then(pSheet)};
- f().then(function(){if(page!=p||$('#view').querySelector('.hero'))return;var sb={pareto:'Breakdown analysis by category and unit',backlog:'Units still under breakdown',fuel:'Fuel consumption ratio',greasing:'Greasing plan vs achievement',unit:'Unit health and performance'};var s=sb[p]||(p.indexOf('sheet:')==0?'Data sheet':'Monitor &bull; Maintain &bull; Maximize Performance');
+ var f=p=='pump'?function(){return window.pumpPage()}:p=='blpart'?function(){return window.blPartPage()}:p=='dash'?function(){return get('dash','apiDashboard').then(pDash)}:p=='comp'?function(){return get('comp','apiCompFail').then(pComp)}:p=='act'?function(){return get('act','apiActivity').then(pAct)}:p=='input'?function(){return inputPage()}:p=='pm'?function(){return window.PMS_QUERY?svcPage():get('pm','apiPM').then(pPM)}:p=='tyre'?function(){return get('tyre','apiTyre').then(pTyre)}:p=='pareto'?function(){return get('pareto','apiPareto').then(pPareto)}:p=='backlog'?function(){return get('backlog','apiBacklog').then(pBacklog)}:p=='fuel'?function(){return get('fuel','apiFuel').then(pFuel)}:p=='greasing'?function(){var q=GR.ym||'';return get('gr:'+q,'apiGreasing',q).then(pGreasing)}:p=='unit'?function(){return get('unit','apiUnits').then(pUnit)}:function(){var nm=p.split(':')[1];return get(p,'apiSheet',nm).then(pSheet)};
+ f().then(function(){if(page!=p||$('#view').querySelector('.hero'))return;var sb={pareto:'Breakdown analysis by category and unit',backlog:'Units still under breakdown',blpart:'Backlog part: PR, PO, kedatangan, dan pemasangan',fuel:'Fuel consumption ratio',greasing:'Greasing plan vs achievement',unit:'Unit health and performance'};var s=sb[p]||(p.indexOf('sheet:')==0?'Data sheet':'Monitor &bull; Maintain &bull; Maximize Performance');
   var put=function(as){if(page==p&&!$('#view').querySelector('.hero'))$('#hh').innerHTML=hero(esc(t||'Dashboard'),s,as||'')};get('dash','apiDashboard').then(function(d){put(d&&d.asof)},function(){put('')})}).catch(function(e){$('#view').innerHTML='<div class="err"><b>Could not load this page.</b>\n'+esc(e&&e.message?e.message:e)+'</div>'})}
 var card=function(l,v,s,c,sc){return'<div class="card k" style="--c:'+c+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s" style="color:'+(sc||'var(--mut)')+'">'+s+'</div></div>'};
 var today=function(){return new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})};
@@ -2646,4 +2646,57 @@ window.pumpMaster=function(el){
  return loadAll().then(function(){vMaster()},fail)};
 })();
 </script>
+<script>
+(function(){
+var R=function(m,p,b){return window.PMS_REST(m,p,b)};
+var E=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+var NF=function(v,d){return Number(v||0).toLocaleString('id-ID',{maximumFractionDigits:d==null?0:d})};
+var RP=function(v){v=Number(v||0);return v>=1e9?'Rp '+NF(v/1e9,2)+' M':v>=1e6?'Rp '+NF(v/1e6,1)+' jt':'Rp '+NF(v)};
+var MON=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+var ST={OPEN:['Open','#2f6fe4'],OVERDUE:['Overdue','#d64545'],READY:['Ready','#c9810a'],PARTIAL:['Partial','#7c4dcc'],CLOSED:['Closed','#1f9d55']};
+var STG=['Dicatat','Sudah PR','Sudah PO','Part datang','Terpasang sebagian','Closed'];
+var fd=function(d){if(!d)return'–';var p=String(d).slice(0,10).split('-');return p[2]+'/'+p[1]+'/'+p[0]};
+var f={unit:'',st:'',per:''};
+window.blPartPage=function(){
+ var view=document.getElementById('view');
+ return R('GET','v_backlog_part?select=*&order=req_date.desc&limit=5000').then(function(A){draw(view,A)})};
+function draw(view,A){
+ var units=[],seen={};A.forEach(function(r){if(!seen[r.unit_id]){seen[r.unit_id]=1;units.push(r.unit_id)}});units.sort();
+ var pers={};A.forEach(function(r){pers[String(r.req_date).slice(0,7)]=1});var PL=Object.keys(pers).sort().reverse();
+ view.innerHTML='<div class="bar"><select id="bu"><option value="">Semua unit</option>'+units.map(function(u){return'<option>'+E(u)+'</option>'}).join('')+'</select><select id="bp"><option value="">Semua periode</option>'+PL.map(function(p){return'<option value="'+p+'">'+MON[+p.slice(5)-1]+' '+p.slice(0,4)+'</option>'}).join('')+'</select><select id="bs"><option value="">Semua status</option><option value="open">Belum selesai</option><option value="CLOSED">Closed</option><option value="OVERDUE">Overdue</option></select><span class="rg" id="bn"></span></div><div id="bb"></div>';
+ ['bu','bp','bs'].forEach(function(id){var el=document.getElementById(id);el.value=f[{bu:'unit',bp:'per',bs:'st'}[id]]||'';el.onchange=function(){f.unit=document.getElementById('bu').value;f.per=document.getElementById('bp').value;f.st=document.getElementById('bs').value;body(A)}});
+ body(A)}
+function body(A){
+ var B=A.filter(function(r){return(!f.unit||r.unit_id===f.unit)&&(!f.per||String(r.req_date).slice(0,7)===f.per)&&(!f.st||(f.st==='open'?r.status!=='CLOSED':r.status===f.st))});
+ var n=B.length,cl=B.filter(function(r){return r.status==='CLOSED'}),op=B.filter(function(r){return r.status!=='CLOSED'}),od=B.filter(function(r){return r.status==='OVERDUE'});
+ var qn=0,qi=0,val=0,valOpen=0;B.forEach(function(r){qn+=+r.qty_need;qi+=Math.min(+r.qty_inst,+r.qty_need);var t=+r.total_price||0;val+=t;if(r.status!=='CLOSED')valOpen+=t});
+ var ach=n?Math.round(cl.length/n*1000)/10:0,achQ=qn?Math.round(qi/qn*1000)/10:0;
+ var ages=cl.map(function(r){return+r.age_days}).filter(function(x){return x>=0}),avg=ages.length?ages.reduce(function(a,b){return a+b},0)/ages.length:null;
+ document.getElementById('bn').textContent=n+' item backlog';
+ var card=function(l,v,s,c){return'<div class="card k" style="--c:'+c+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s" style="color:var(--mut)">'+s+'</div></div>'};
+ var h='<div class="r6">'+card('Achievement (item)',ach+'%',cl.length+' dari '+n+' item closed','var(--green)')+card('Achievement (qty)',achQ+'%',NF(qi)+' dari '+NF(qn)+' pcs terpasang','var(--acc)')+card('Masih terbuka',NF(op.length),'item belum closed','var(--amber)')+card('Overdue',NF(od.length),'ETA sudah lewat','var(--red)')+card('Nilai backlog',RP(val),'terbuka '+RP(valOpen),'var(--violet)')+card('Rata-rata selesai',avg==null?'–':NF(avg,1)+' hari','dari tercatat sampai terpasang','#0e9ab5')+'</div>';
+ // funnel
+ var fun=[0,0,0,0,0,0];B.forEach(function(r){for(var i=0;i<=Math.min(5,r.stage);i++)fun[i]++});
+ var mx=Math.max.apply(null,fun.concat([1]));
+ var fh=STG.map(function(l,i){return'<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px"><span style="width:118px;color:var(--mut)">'+l+'</span><div style="flex:1;background:var(--grid);border-radius:6px;height:16px"><div style="width:'+(fun[i]/mx*100)+'%;background:'+(i===5?'var(--green)':'var(--acc)')+';height:16px;border-radius:6px"></div></div><b style="width:36px;text-align:right">'+fun[i]+'</b></div>'}).join('');
+ // monthly
+ var mm={};B.forEach(function(r){var a=String(r.req_date).slice(0,7);(mm[a]=mm[a]||{i:0,o:0}).i++;if(r.status==='CLOSED'&&r.inst_date){var c=String(r.inst_date).slice(0,7);(mm[c]=mm[c]||{i:0,o:0}).o++}});
+ var ks=Object.keys(mm).sort().slice(-12),mv=Math.ceil(Math.max.apply(null,ks.map(function(k){return Math.max(mm[k].i,mm[k].o)}).concat([1]))/4)*4,W=560,H=190,pl=28,pb=24,gw=(W-pl)/Math.max(ks.length,1),bw=Math.min(22,gw/2.6);
+ var sv='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Backlog masuk dan closed per bulan">';
+ for(var g=0;g<=4;g++){var y=8+(H-8-pb)*(1-g/4);sv+='<line x1="'+pl+'" x2="'+W+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)"/><text x="'+(pl-4)+'" y="'+(y+3)+'" text-anchor="end">'+NF(mv*g/4,0)+'</text>'}
+ ks.forEach(function(k,i){var x=pl+i*gw+gw/2,hi=(H-8-pb)*mm[k].i/mv,ho=(H-8-pb)*mm[k].o/mv;sv+='<rect x="'+(x-bw-1)+'" y="'+(H-pb-hi)+'" width="'+bw+'" height="'+hi+'" rx="3" fill="var(--acc)"><title>Masuk '+k+': '+mm[k].i+'</title></rect><rect x="'+(x+1)+'" y="'+(H-pb-ho)+'" width="'+bw+'" height="'+ho+'" rx="3" fill="var(--green)"><title>Closed '+k+': '+mm[k].o+'</title></rect><text x="'+x+'" y="'+(H-8)+'" text-anchor="middle">'+MON[+k.slice(5)-1]+' '+k.slice(2,4)+'</text>'});
+ sv+='</svg>';
+ // per unit
+ var U={};B.forEach(function(r){var u=U[r.unit_id]||(U[r.unit_id]={u:r.unit_id,n:0,c:0,o:0,v:0,age:0});u.n++;if(r.status==='CLOSED')u.c++;else{u.o++;u.v+=+r.total_price||0;u.age=Math.max(u.age,+r.age_days||0)}});
+ var UL=Object.keys(U).map(function(k){return U[k]}).sort(function(a,b){return b.o-a.o||b.n-a.n});
+ var uh='<table><tr><th>Unit</th><th style="text-align:right">Total</th><th style="text-align:right">Closed</th><th style="text-align:right">Open</th><th style="min-width:150px">Achievement</th><th style="text-align:right">Nilai open</th><th style="text-align:right">Tertua</th></tr>'+UL.map(function(u){var p=Math.round(u.c/u.n*100);return'<tr><td><b>'+E(u.u)+'</b></td><td style="text-align:right">'+u.n+'</td><td style="text-align:right">'+u.c+'</td><td style="text-align:right">'+u.o+'</td><td><div style="display:flex;gap:6px;align-items:center"><div style="flex:1;background:var(--grid);border-radius:5px;height:9px"><div style="width:'+p+'%;background:'+(p>=80?'var(--green)':p>=40?'var(--amber)':'var(--red)')+';height:9px;border-radius:5px"></div></div><span style="width:34px;text-align:right">'+p+'%</span></div></td><td style="text-align:right">'+(u.v?RP(u.v):'–')+'</td><td style="text-align:right">'+(u.o?u.age+' hr':'–')+'</td></tr>'}).join('')+'</table>';
+ // open list
+ var OL=op.slice().sort(function(a,b){return(+b.age_days||0)-(+a.age_days||0)}).slice(0,40);
+ var oh='<table><tr><th>No. Backlog</th><th>Unit</th><th>Part</th><th style="text-align:right">Sisa</th><th>Status</th><th>PR</th><th>PO</th><th style="text-align:right">Total</th><th style="text-align:right">Umur</th></tr>'+(OL.map(function(r){var s=ST[r.status]||[r.status,'#888'];return'<tr><td>'+E(r.bl_no||'#'+r.id)+'</td><td>'+E(r.unit_id)+'</td><td>'+E(r.part_name)+'<div class="note" style="margin:0">'+E(r.part_no||'')+'</div></td><td style="text-align:right">'+NF(r.sisa)+'</td><td><span style="color:'+s[1]+';font-weight:600">'+s[0]+'</span></td><td>'+E(r.pr_no||'–')+'</td><td>'+E(r.po_no||'–')+'</td><td style="text-align:right">'+(+r.total_price?RP(r.total_price):'–')+'</td><td style="text-align:right">'+(r.age_days||0)+' hr</td></tr>'}).join('')||'<tr><td colspan="9" class="note">Tidak ada backlog terbuka</td></tr>')+'</table>';
+ document.getElementById('bb').innerHTML=h+'<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:12px;margin-bottom:12px"><div class="card"><div class="ct">Alur backlog part</div>'+fh+'<div class="note">Tiap tahap terisi otomatis dari PR, PO, dan barang masuk di Inventory.</div></div><div class="card"><div class="ct">Backlog masuk vs closed per bulan<span class="leg"><span><i style="background:var(--acc)"></i>Masuk</span><span><i style="background:var(--green)"></i>Closed</span></span></div>'+(ks.length?sv:'<div class="note">Belum ada data</div>')+'</div></div>'+
+  '<div class="card"><div class="ct">Achievement per unit</div><div style="overflow:auto">'+(UL.length?uh:'<div class="note">Belum ada data backlog part. Data muncul setelah backlog diinput.</div>')+'</div></div>'+
+  '<div class="card"><div class="ct">Backlog terbuka (umur terlama)</div><div style="overflow:auto">'+oh+'</div></div>'}
+})();
+</script>
+
 </body></html>
